@@ -353,6 +353,11 @@ class AddressFieldsAugmenter extends SingletonAbstract {
 			$billing_fields['billing_email']['custom_attributes']['data-parsley-type']         = 'email';
 			$billing_fields['billing_email']['custom_attributes']['data-parsley-trigger']      = 'change focusout';
 			$billing_fields['billing_email']['custom_attributes']['data-parsley-debounce']     = '200';
+			// The type is text (see below), so ask for the email keyboard and stop iOS capitalising the first letter.
+			$billing_fields['billing_email']['custom_attributes']['inputmode']      = 'email';
+			$billing_fields['billing_email']['custom_attributes']['autocapitalize'] = 'none';
+			$billing_fields['billing_email']['custom_attributes']['autocorrect']    = 'off';
+			$billing_fields['billing_email']['custom_attributes']['spellcheck']     = 'false';
 			$billing_fields['billing_email']['autocomplete'] = 'email';
 			// Changing type from email to text ensures EmailAutocompleteInput works, but it can cause the email to need 2 taps for autofill to work on some browsers (Chrome Android observed)
 			$billing_fields['billing_email']['type'] = 'text';

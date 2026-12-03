@@ -65,6 +65,7 @@ class Integrations extends PageAbstract {
 					'turnstile_theme'                      => SettingsManager::instance()->get_setting( 'turnstile_theme' ),
 					'turnstile_size'                       => SettingsManager::instance()->get_setting( 'turnstile_size' ),
 					'turnstile_guest_only'                 => SettingsManager::instance()->get_setting( 'turnstile_guest_only' ) === 'yes',
+					'turnstile_allow_bypass'               => SettingsManager::instance()->get_setting( 'turnstile_allow_bypass' ) === 'yes',
 					'turnstile_has_conflict'               => $turnstile_available && Turnstile::has_conflict(),
 					'turnstile_conflict_notice'            => $turnstile_available ? Turnstile::get_conflict_notice() : '',
 				],

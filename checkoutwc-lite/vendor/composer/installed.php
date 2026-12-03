@@ -1,9 +1,9 @@
 <?php return array(
     'root' => array(
         'name' => 'objectivco/checkout-for-woocommerce',
-        'pretty_version' => '11.5.1',
-        'version' => '11.5.1.0',
-        'reference' => '2bbd5f7bc602db50a88db90ebdb7781a8d1d3d32',
+        'pretty_version' => '11.5.2',
+        'version' => '11.5.2.0',
+        'reference' => 'f91ea79f6222ca5e6f48999f76f16b187018e46d',
         'type' => 'wordpress-plugin',
         'install_path' => __DIR__ . '/../../',
         'aliases' => array(),
@@ -11,9 +11,9 @@
     ),
     'versions' => array(
         'objectivco/checkout-for-woocommerce' => array(
-            'pretty_version' => '11.5.1',
-            'version' => '11.5.1.0',
-            'reference' => '2bbd5f7bc602db50a88db90ebdb7781a8d1d3d32',
+            'pretty_version' => '11.5.2',
+            'version' => '11.5.2.0',
+            'reference' => 'f91ea79f6222ca5e6f48999f76f16b187018e46d',
             'type' => 'wordpress-plugin',
             'install_path' => __DIR__ . '/../../',
             'aliases' => array(),

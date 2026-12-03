@@ -1,23 +1,21 @@
-=== CheckoutWC Lite – Conversion optimized WooCommerce checkout ===
+=== CheckoutWC Lite – WooCommerce Checkout & Checkout Field Editor ===
 Contributors: kestrelwp, clifgriffin
 Donate link: https://www.checkoutwc.com
-Tags: woocommerce checkout, checkout field editor, express checkout, one page checkout, cart abandonment
+Tags: woocommerce checkout, checkout field editor, checkout fields, express checkout, checkout
 Requires at least: 5.2
 Tested up to: 7.1.5
-Stable tag: 11.5.1
+Stable tag: 11.5.2
 Requires PHP: 7.4
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
-Shopify-style WooCommerce checkout that lifts conversions. Free express payments (Apple Pay, Google Pay, PayPal) and address autocomplete.
+Shopify-style WooCommerce checkout with a free checkout field editor, Apple Pay, Google Pay and PayPal express payments, and address autocomplete.
 
 == Description ==
 
-<strong>Stop losing sales to WooCommerce's clunky default checkout.</strong>
+<strong>CheckoutWC Lite replaces the default WooCommerce checkout page with a fast, Shopify-style checkout</strong> that customers report <strong>boosts conversions 20-35%</strong>.
 
-CheckoutWC replaces it with a fast, Shopify-style checkout that customers report <strong>boosts conversions 20-35%</strong>.
-
-Free express payments (<strong>Apple Pay, Google Pay, and PayPal</strong>) and smart address autocomplete are built in - no page builders, no funnel hacks, no monthly SaaS fees.
+Free express payments (<strong>Apple Pay, Google Pay, and PayPal</strong>), a checkout field editor and smart address autocomplete are built in - no page builders, no funnel hacks, no monthly SaaS fees.
 
 Free forever. No credit card, no page builder, no monthly SaaS fee - set up your optimized checkout in minutes.
 
@@ -67,7 +65,7 @@ CheckoutWC takes over the checkout without a page builder, so it fits your exist
 - <strong>Smart inline validation</strong> that catches errors before they cost you the order
 - <strong>Mobile-first design</strong> that's 100% responsive on phones, tablets, and desktops
 - <strong>Customizable branding</strong>: set your logo and colors to match your store
-- <strong>Checkout field editor</strong>: add your own text fields anywhere on the checkout, with optional fees and display conditions
+- <strong>Checkout field editor</strong>: add custom checkout fields (text fields) anywhere on the checkout, with optional fees and display conditions
 - <strong>Universal compatibility</strong>: works with all WooCommerce themes and payment gateways
 
 If it works with WooCommerce's default checkout, it works with CheckoutWC.
@@ -80,6 +78,24 @@ Unlock more features when you need them with a paid plan.
 <a href="https://www.checkoutwc.com/pricing/">Compare plans and pricing →</a>
 
 *All paid plans include a 30-day money-back guarantee.*
+
+<strong>Custom checkout fields</strong>
+
+A full checkout field editor: ask for a gift message, delivery instructions or anything else you need with text area, dropdown, radio button and checkbox fields, on top of the text fields in the free version. Drop them into any checkout slot, mark them required, show them only to the carts and customers you choose, and add a fixed or percentage fee per field or per option. What the customer enters is saved to the order and shown on the order screen and in your order emails. See how this works in the video below.
+
+[youtube https://www.youtube.com/watch?v=7OZ0QVHm4kA]
+
+<strong>Multi-tier rewards bar</strong>
+
+Stack up to three spend-to-unlock tiers in a single progress bar - free shipping, an automatic free gift, and your own custom reward - so customers always have a reason to add one more item. Show it in the side cart and at checkout to lift average order value. See how this works in the video below.
+
+[youtube https://www.youtube.com/watch?v=afWIbQCETlc]
+
+<strong>Checkout slots: build your own badges and place them anywhere</strong>
+
+Create your own trust badges with your own image, title and supporting text, or show product reviews instead. Then drop them - along with your order bumps - into named positions across your checkout and drag them into the exact order you want, all in the visual editor with no code required. See how this works in the video below.
+
+[youtube https://www.youtube.com/watch?v=V9B3HGhS-7I]
 
 <strong>Premium checkout templates</strong>
 
@@ -97,25 +113,9 @@ Capture customer emails early and send automated recovery emails with discounts 
 
 Trust badges, Google Maps address autocomplete, Cloudflare Turnstile spam protection, local pickup, A/B testing for order bumps, and PHP snippets for developers.
 
-<strong>Custom checkout fields</strong>
-
-A full checkout field editor: ask for a gift message, delivery instructions or anything else you need with text area, dropdown, radio button and checkbox fields, on top of the text fields in the free version. Drop them into any checkout slot, mark them required, show them only to the carts and customers you choose, and add a fixed or percentage fee per field or per option. What the customer enters is saved to the order and shown on the order screen and in your order emails.
-
 <strong>Trust badge collections</strong>
 
 Show a row of ready-made icons as a single badge - payment logos, security marks, and guarantees like 30-day money back, free shipping and free returns. Drag them into the order you want, set their size, and recolor the ones we draw so they match your checkout.
-
-<strong>Build your own badges and place them anywhere</strong>
-
-Create your own trust badges with your own image, title and supporting text, or show product reviews instead. Then drop them - along with your order bumps - into named positions across your checkout and drag them into the exact order you want, all in the visual editor with no code required. See how this works in the video below.
-
-[youtube https://www.youtube.com/watch?v=V9B3HGhS-7I]
-
-<strong>Multi-tier rewards bar</strong>
-
-Stack up to three spend-to-unlock tiers in a single progress bar - free shipping, an automatic free gift, and your own custom reward - so customers always have a reason to add one more item. Show it in the side cart and at checkout to lift average order value. See how this works in the video below.
-
-[youtube https://www.youtube.com/watch?v=afWIbQCETlc]
 
 <a href="https://www.checkoutwc.com/demos/">See the templates in a live demo →</a>
 <a href="https://www.checkoutwc.com/pricing/">Compare plans and pricing →</a>
@@ -164,9 +164,13 @@ CheckoutWC optionally connects to the Google Fonts API to load web fonts for you
 
 Yes. CheckoutWC Lite is free on WordPress.org and includes the Shopify-style multi-step checkout, express payments (Apple Pay, Google Pay, PayPal), ZIP/postal address autocomplete, smart validation, custom text fields, and mobile-first design. Premium templates, side cart, order bumps, abandoned cart recovery, and other advanced tools are available on a paid plan.
 
-= Can I add or remove checkout fields? =
+= How do I add a custom field to the WooCommerce checkout? =
 
-Yes. CheckoutWC Lite includes a checkout field editor: add your own text fields to any position on the checkout, mark them required, cap their length, and show them only for the carts and customers you choose. You can also hide the fields WooCommerce controls, such as company, phone, and address line 2. Text area, dropdown, radio button, and checkbox fields need a paid plan, and so do fees on their options. A fee on a text field works in Lite.
+Use the checkout field editor in CheckoutWC Lite, found in CheckoutWC → Checkout Editor. Add your own text fields to any position on the checkout, mark them required, cap their length, and show them only for the carts and customers you choose. You can also hide the fields WooCommerce controls, such as company, phone, and address line 2. Text area, dropdown, radio button, and checkbox fields need a paid plan, and so do fees on their options. A fee on a text field works in Lite.
+
+= How do I customize the WooCommerce checkout page? =
+
+Install CheckoutWC Lite and it replaces the default WooCommerce checkout page straight away. Set your logo, colors and fonts in CheckoutWC → Appearance, and add or hide fields in CheckoutWC → Checkout Editor. A paid plan adds premium templates, one-page checkout, a side cart and order bumps.
 
 = Does CheckoutWC support one-page checkout? =
 
@@ -186,7 +190,7 @@ Yes. CheckoutWC is designed for universal compatibility with all WooCommerce the
 
 CheckoutWC supports all major payment gateways including Stripe, PayPal, Square, Authorize.net, and more. It also works with popular shipping providers and WooCommerce extensions. If it works with WooCommerce's default checkout, it will work with CheckoutWC.
 
-= Do I need Apple Pay/Google Pay for express checkout? =
+= How do I add Apple Pay and Google Pay to WooCommerce? =
 
 You'll need a compatible payment gateway (such as Stripe or Square) and customers must use a supported browser and device. Once your gateway is configured, CheckoutWC automatically displays express payment buttons where appropriate. Apple Pay requires Safari or an Apple device, while Google Pay works across Chrome and Android devices.
 
@@ -240,6 +244,17 @@ Post in the [CheckoutWC Lite support forum](https://wordpress.org/support/plugin
 == Changelog ==
 
 Free version updates are non-sequential due to the unified development branch we use with the premium versions.
+
+= Version 11.5.2 =
+
+- Tweak - Phones now show the email keyboard on the checkout email field
+- Fix - The checkout login now accepts passwords that contain quotes or backslashes
+- Fix - Express Checkout no longer says WooCommerce Subscriptions is unsupported with WooCommerce Authorize.Net
+- Fix - The shipping row no longer says "Free!" before the shopper has entered an address
+- Fix - The payment section no longer stays locked when a checkout update gets no response
+- Fix - Express checkout buttons now appear when a free cart starts needing payment
+- Accessibility - The login and lost password popups at checkout now announce their title and keep keyboard focus inside until closed
+- Dev - New cfw_update_checkout_timeout filter sets how many seconds the checkout waits for an update before unlocking and showing an error (default 30, 0 waits indefinitely)
 
 = Version 11.5.1 =
 

@@ -22,7 +22,7 @@ class AuthorizeNet extends CompatibilityAbstract {
 				$gateways[] = new DetectedPaymentGateway(
 					'WooCommerce Authorize.Net Gateway',
 					GatewaySupport::NOT_SUPPORTED,
-					'Gateway supports Express Checkout but configuration is onerous and WooCommerce Subscriptions is not supported. Consider using a different gateway. See <a class="text-blue-600 underline" target="_blank" href="https://woo.com/document/authorize-net/">Documentation</a>'
+					'No express checkout buttons at checkout (this gateway\'s Apple Pay can only be set up by a developer). Normal card payments are unaffected, including WooCommerce Subscriptions when Tokenization is enabled in the gateway settings. See <a class="text-blue-600 underline" target="_blank" href="https://woocommerce.com/document/authorize-net/">Documentation</a>'
 				);
 
 				return $gateways;

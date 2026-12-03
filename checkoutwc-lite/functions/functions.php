@@ -3,8 +3,10 @@ if ( ! defined( 'WPINC' ) ) {
 	die;
 }
 
+use Automattic\WooCommerce\Internal\CustomerEmailVerification\EmailVerificationService;
 use Objectiv\Plugins\Checkout\Adapters\OrderItemFactory;
 use Objectiv\Plugins\Checkout\Factories\BumpFactory;
+use Objectiv\Plugins\Checkout\Features\LocalPickup;
 use Objectiv\Plugins\Checkout\FormFieldAugmenter;
 use Objectiv\Plugins\Checkout\Interfaces\BumpInterface;
 use Objectiv\Plugins\Checkout\Interfaces\ItemInterface;
@@ -798,10 +800,10 @@ function cfw_get_shipping_total() : string {
 	$address_required                             = get_option( 'woocommerce_shipping_cost_requires_address' ) === 'yes';
 	$missing_address                              = $address_required && ! $has_calculated_shipping;
 
+	$address_required_text = is_checkout() ? __( 'Enter your address to view shipping options.', 'woocommerce' ) : esc_html__( 'Shipping costs are calculated during checkout.', 'woocommerce' );
+
 	// When address is required but not provided, show appropriate message regardless of method availability
 	if ( $missing_address || ( ! $all_packages_have_available_shipping_methods && ! $has_calculated_shipping ) ) {
-		$address_required_text = is_checkout() ? __( 'Enter your address to view shipping options.', 'woocommerce' ) : esc_html__( 'Shipping costs are calculated during checkout.', 'woocommerce' );
-
 		/**
 		 * Filters shipping total address required text
 		 *
@@ -811,6 +813,7 @@ function cfw_get_shipping_total() : string {
 		 *
 		 * @since 2.0.0
 		 * @since 11.5.0 Applies on the checkout page again, not only in the side cart.
+		 * @since 11.5.2 Also replaces "Free!" until the shopper has entered the address fields shipping rates depend on.
 		 */
 		return sprintf( $small_format, apply_filters( 'cfw_shipping_total_address_required_text', $address_required_text ) );
 	}
@@ -841,6 +844,16 @@ function cfw_get_shipping_total() : string {
 
 	if ( 0 < $total ) {
 		return wc_price( $total );
+	}
+
+	// Free default-location rates would say "Free!" before the shopper's address decides the real options.
+	// has_full_shipping_address() (WooCommerce 9.8+) checks only the fields rates depend on, so a blank street doesn't count.
+	// Pickup hides the shipping address fields, so the prompt could never clear there.
+	$has_rate_address = method_exists( WC()->customer, 'has_full_shipping_address' ) ? WC()->customer->has_full_shipping_address() : $has_calculated_shipping;
+
+	if ( ! $has_rate_address && ! ( class_exists( LocalPickup::class ) && LocalPickup::pickup_is_selected() ) ) {
+		/** This filter is documented in functions/functions.php */
+		return sprintf( $small_format, apply_filters( 'cfw_shipping_total_address_required_text', $address_required_text ) );
 	}
 
 	/**
@@ -1852,9 +1865,42 @@ function cfw_is_enabled() : bool {
 	$templates_enabled   = ! cfw_templates_disabled();
 	$is_admin            = current_user_can( 'manage_options' );
 	$user_can_access     = $templates_enabled || $is_admin;
-	$forcefully_disabled = defined( 'CFW_DISABLE_TEMPLATES' ) || isset( $_COOKIE['CFW_DISABLE_TEMPLATES'] ) || isset( $_GET['bypass-cfw'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	$visitor_bypass      = isset( $_COOKIE['CFW_DISABLE_TEMPLATES'] ) || isset( $_GET['bypass-cfw'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	$forcefully_disabled = defined( 'CFW_DISABLE_TEMPLATES' ) || ( $visitor_bypass && ! cfw_turnstile_blocks_visitor_bypass() );
 
 	return $user_can_access && ! $forcefully_disabled;
+}
+
+/**
+ * Determines whether Turnstile stops the ?bypass-cfw parameter and the CFW_DISABLE_TEMPLATES cookie from turning CheckoutWC off.
+ *
+ * Otherwise any visitor could skip the Turnstile checks. Administrators keep the bypass.
+ *
+ * @since 11.5.2
+ *
+ * @return bool
+ */
+function cfw_turnstile_blocks_visitor_bypass() : bool {
+	$settings = SettingsManager::instance();
+
+	if ( 'yes' !== $settings->get_setting( 'turnstile_enabled' ) ) {
+		return false;
+	}
+
+	if ( empty( $settings->get_setting( 'turnstile_site_key' ) ) || empty( $settings->get_setting( 'turnstile_secret_key' ) ) ) {
+		return false;
+	}
+
+	// Missing on stores upgraded from an earlier version, which reads as 'no'.
+	if ( 'yes' === $settings->get_setting( 'turnstile_allow_bypass' ) ) {
+		return false;
+	}
+
+	if ( ! PlanManager::can_access_feature( 'turnstile_enabled', 'pro' ) ) {
+		return false;
+	}
+
+	return ! current_user_can( 'manage_options' );
 }
 
 /**
@@ -1948,7 +1994,7 @@ function cfw_maybe_match_resumed_order_to_user_account( $order, $data = [] ) {
  * Gets the ID of the account a guest order's email belongs to.
  *
  * @param string $email the billing email
- * @return int the user ID, or 0 when no account uses the email
+ * @return int the user ID, or 0 when no account uses the email or its owner hasn't confirmed it
  */
 function cfw_get_user_id_for_guest_order_email( string $email ) : int {
 	if ( ! is_email( $email ) ) {
@@ -1957,49 +2003,44 @@ function cfw_get_user_id_for_guest_order_email( string $email ) : int {
 
 	$user = get_user_by( 'email', $email );
 
-	return $user ? (int) $user->ID : 0;
+	if ( ! $user || ! cfw_user_email_is_verified( (int) $user->ID ) ) {
+		return 0;
+	}
+
+	return (int) $user->ID;
 }
 
 /**
- * Match old guest orders to new account if they exist
+ * Determines whether a user has confirmed they own their account email.
+ *
+ * Asks WooCommerce's email verification service (WooCommerce 11+), so it follows core's per-site storage and invalidates when the email changes. Fails closed: false below WooCommerce 11 or on any error.
+ *
+ * @since 11.5.2
  *
  * @param int $user_id the user ID
+ * @return bool
  */
-function cfw_maybe_link_orders_at_registration( $user_id ) {
-	$user = get_userdata( $user_id );
-
-	if ( ! $user ) {
-		wc_get_logger()->error( "CheckoutWC: Invalid user ID {$user_id} in cfw_maybe_link_orders_at_registration", [ 'source' => 'checkout-wc' ] );
-		return;
+function cfw_user_email_is_verified( int $user_id ) : bool {
+	if ( ! class_exists( EmailVerificationService::class ) || ! function_exists( 'wc_get_container' ) ) {
+		return false;
 	}
 
-	wc_get_logger()->info( "CheckoutWC: Linking past guest orders for user {$user_id} ({$user->user_email})", [ 'source' => 'checkout-wc' ] );
-
-	// Count orders before linking
-	$orders_before = wc_get_orders(
-		[
-			'billing_email' => $user->user_email,
-			'customer_id'   => 0,
-			'limit'         => -1,
-			'return'        => 'ids',
-		]
-	);
-
-	wc_update_new_customer_past_orders( $user_id );
-
-	// Count orders after linking to see how many were linked
-	$orders_after = wc_get_orders(
-		[
-			'billing_email' => $user->user_email,
-			'customer_id'   => 0,
-			'limit'         => -1,
-			'return'        => 'ids',
-		]
-	);
-
-	$linked_count = count( $orders_before ) - count( $orders_after );
-	wc_get_logger()->info( "CheckoutWC: Linked {$linked_count} past guest orders to user {$user_id}", [ 'source' => 'checkout-wc' ] );
+	try {
+		return (bool) wc_get_container()->get( EmailVerificationService::class )->is_verified( $user_id );
+	} catch ( Throwable $e ) {
+		return false;
+	}
 }
+
+/**
+ * Formerly linked past guest orders to a new account; now does nothing.
+ *
+ * Kept registered so linking jobs queued before 11.5.2 run harmlessly. On WooCommerce 11+, core links past guest orders once the customer confirms their email.
+ *
+ * @param int $user_id the user ID
+ * @return void
+ */
+function cfw_maybe_link_orders_at_registration( $user_id ) {}
 
 function cfw_get_plugin_template_path() : string {
 	return CFW_PATH_BASE . '/templates';
@@ -2106,7 +2147,48 @@ function cfw_get_order_received_order() {
 		}
 	}
 
+	// As WooCommerce does, an order that belongs to an account is shown only to that account.
+	if ( $order && $order->get_customer_id() && get_current_user_id() !== $order->get_customer_id() && cfw_apply_filters( 'woocommerce_order_received_verify_known_shoppers', true ) ) {
+		$order = false;
+	}
+
 	return $order;
+}
+
+/**
+ * Remembers the order the current session placed.
+ *
+ * @since 11.5.2
+ *
+ * @param int|WC_Order|mixed $order the order or its ID
+ * @return void
+ */
+function cfw_remember_session_order( $order ) {
+	$order_id = $order instanceof WC_Order ? $order->get_id() : absint( $order );
+
+	if ( $order_id && WC()->session ) {
+		WC()->session->set( 'cfw_session_order_id', $order_id );
+	}
+}
+
+/**
+ * Skips WooCommerce's login requirement on the order received page for the order the current session placed.
+ *
+ * User matching can attach a logged-out shopper's order to an account, and the shopper should still see it.
+ *
+ * @since 11.5.2
+ *
+ * @param bool|mixed $verify whether known shoppers must log in
+ * @return bool|mixed
+ */
+function cfw_verify_known_shoppers_except_session_order( $verify ) {
+	$order_id = absint( get_query_var( 'order-received' ) );
+
+	if ( $order_id && WC()->session && absint( WC()->session->get( 'cfw_session_order_id' ) ) === $order_id ) {
+		return false;
+	}
+
+	return $verify;
 }
 
 /**
@@ -4169,7 +4251,7 @@ function cfw_get_login_form_html() {
 		<div id="cfw-login-alert-container" class="woocommerce-notices-wrapper"></div>
 		<?php cfw_do_action( 'woocommerce_login_form_start' ); ?>
 
-		<h3><?php esc_html_e( 'Welcome back', 'checkout-wc' ); ?></h3>
+		<h3 id="cfw_login_modal_heading"><?php esc_html_e( 'Welcome back', 'checkout-wc' ); ?></h3>
 
 		<p class="cfw-mb">
 			<span class="account-exists-text">
@@ -4292,7 +4374,7 @@ function cfw_get_lost_password_form_html() {
 	?>
 	<form method="post" target="_blank" id="cfw_lost_password_form" class="checkoutwc">
 		<div id="cfw-lp-alert-placeholder"></div>
-		<p style="margin-bottom: 1em">
+		<p id="cfw_lost_password_message" style="margin-bottom: 1em">
 			<?php echo cfw_apply_filters( 'woocommerce_lost_password_message', esc_html__( 'Lost your password? Please enter your username or email address. You will receive a link to create a new password via email.', 'woocommerce' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 		</p>
 

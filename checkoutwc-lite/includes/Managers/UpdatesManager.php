@@ -1185,9 +1185,9 @@ class UpdatesManager extends SingletonAbstract {
 		$current_key_status = $this->get_field_value( 'key_status' );
 		$new_status         = $this->get_license_status();
 
-		// If doing cron and the key is currently valid and the new status is invalid, add 7 day delay to updating to prevent immediate deactivation
+		// If doing cron and the key is currently valid and the new status is invalid, add 7 day delay to updating to prevent immediate deactivation.
+		// Don't reschedule a pending delay, or the daily check would push it back forever.
 		if ( defined( 'DOING_CRON' ) && 'valid' === $current_key_status && ( in_array( $new_status, $this->bad_key_statuses, true ) || false === $new_status ) ) {
-			$this->cancel_delayed_license_update();
 			$this->schedule_delayed_license_check();
 		} else {
 			$this->cancel_delayed_license_update();

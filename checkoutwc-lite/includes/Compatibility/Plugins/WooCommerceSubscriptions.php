@@ -12,6 +12,7 @@ class WooCommerceSubscriptions extends CompatibilityAbstract {
 
 	public function pre_init() {
 		add_filter( 'cfw_is_checkout_pay_page', [ $this, 'disable_cfw_for_change_payment_request' ], 10, 1 );
+		add_filter( 'cfw_is_checkout_pay_page', [ $this, 'disable_cfw_for_renewal_payment' ], 10, 1 );
 		add_filter( 'cfw_available_variations', [ $this, 'allow_variation_changes_for_subscription_limits' ], 10, 3 );
 	}
 
@@ -83,6 +84,34 @@ class WooCommerceSubscriptions extends CompatibilityAbstract {
 
 	public function disable_cfw_for_change_payment_request( $result ) {
 		if ( ! empty( $_GET['change_payment_method'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			return false;
+		}
+
+		return $result;
+	}
+
+	/**
+	 * Leave pending and failed renewal order payments to Subscriptions.
+	 *
+	 * Subscriptions turns these pay links into a renewal cart on template_redirect, which our Order Pay page would preempt.
+	 * Mirrors the order checks in WCS_Cart_Renewal::maybe_setup_cart().
+	 *
+	 * @internal
+	 *
+	 * @since 11.5.2
+	 *
+	 * @param bool $result Whether this is a CheckoutWC Order Pay page.
+	 * @return bool
+	 */
+	public function disable_cfw_for_renewal_payment( $result ) {
+		if ( false === $result || ! function_exists( 'wcs_order_contains_renewal' ) ) {
+			return $result;
+		}
+
+		$order_id = absint( get_query_var( 'order-pay' ) );
+		$order    = $order_id ? wc_get_order( $order_id ) : false;
+
+		if ( $order instanceof \WC_Order && $order->has_status( [ 'pending', 'failed' ] ) && wcs_order_contains_renewal( $order ) ) {
 			return false;
 		}
 

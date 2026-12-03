@@ -14,7 +14,9 @@ use Objectiv\Plugins\Checkout\Features\OneClick\GatewayRegistry;
 use Objectiv\Plugins\Checkout\Features\OneClick\OfferOrderManager;
 use Objectiv\Plugins\Checkout\Features\OneClick\OrderStatusManager;
 use Objectiv\Plugins\Checkout\Features\OrderBumps;
+use Objectiv\Plugins\Checkout\Interfaces\BumpInterface;
 use WC_Order;
+use WC_Product;
 
 /**
  * Process Offer Payment Action
@@ -149,6 +151,16 @@ class ProcessOfferPaymentAction extends CFWAction {
 		// Get the bump to calculate the correct offer price
 		$bump = \Objectiv\Plugins\Checkout\Factories\BumpFactory::get( $bump_id );
 		if ( ! $bump ) {
+			$this->out(
+				[
+					'success' => false,
+					'message' => __( 'Invalid bump offer.', 'checkout-wc' ),
+				]
+			);
+			return;
+		}
+
+		if ( ! $this->is_offer_request_valid( $bump, $order_id, $product_id, $variation_id, $qty ) ) {
 			$this->out(
 				[
 					'success' => false,
@@ -308,5 +320,70 @@ class ProcessOfferPaymentAction extends CFWAction {
 				'reload'  => true, // Signal page reload to show next bump or updated order
 			]
 		);
+	}
+
+	/**
+	 * Whether the request is for the offer this bump showed the order, so nothing else gets the offer price.
+	 *
+	 * @since 11.5.2
+	 *
+	 * @param BumpInterface $bump The bump being accepted.
+	 * @param int           $order_id The order the offer was shown on.
+	 * @param int           $product_id The requested product ID.
+	 * @param int           $variation_id The requested variation ID.
+	 * @param int           $qty The requested quantity.
+	 * @return bool
+	 */
+	private function is_offer_request_valid( BumpInterface $bump, int $order_id, int $product_id, int $variation_id, int $qty ): bool {
+		if ( ! $bump->is_published() || ! $this->is_pending_offer( $bump->get_id(), $order_id ) ) {
+			return false;
+		}
+
+		$offer_product = $bump->get_offer_product();
+
+		if ( ! $offer_product instanceof WC_Product ) {
+			return false;
+		}
+
+		$offer_id = $offer_product->get_id();
+
+		if ( $bump->offers_fixed_variation() ) {
+			// The offer form posts the variation as the product; also accept it split into parent and variation.
+			$purchased_product = $offer_product;
+			$is_offer_product  = ( $offer_id === $product_id && 0 === $variation_id ) || ( $offer_product->get_parent_id() === $product_id && $offer_id === $variation_id );
+		} elseif ( $offer_product->is_type( 'variable' ) ) {
+			$purchased_product = $variation_id > 0 ? wc_get_product( $variation_id ) : null;
+			$is_offer_product  = $offer_id === $product_id && $purchased_product instanceof WC_Product && $purchased_product->get_parent_id() === $offer_id;
+		} else {
+			$purchased_product = $offer_product;
+			$is_offer_product  = $offer_id === $product_id && 0 === $variation_id;
+		}
+
+		if ( ! $is_offer_product ) {
+			return false;
+		}
+
+		$max_qty = $purchased_product->get_max_purchase_quantity();
+
+		return $qty >= 1 && ( $max_qty < 0 || $qty <= $max_qty );
+	}
+
+	/**
+	 * Whether the bump is still pending in this order's post-purchase session.
+	 *
+	 * @since 11.5.2
+	 *
+	 * @param int $bump_id The bump ID.
+	 * @param int $order_id The order ID.
+	 * @return bool
+	 */
+	private function is_pending_offer( int $bump_id, int $order_id ): bool {
+		$session_data = isset( WC()->session ) ? WC()->session->get( 'cfw_post_purchase_data' ) : null;
+
+		if ( empty( $session_data['pending_bumps'] ) || (int) ( $session_data['order_id'] ?? 0 ) !== $order_id ) {
+			return false;
+		}
+
+		return in_array( $bump_id, array_map( 'intval', $session_data['pending_bumps'] ), true ) && ! isset( $session_data['handled_bumps'][ $bump_id ] );
 	}
 }

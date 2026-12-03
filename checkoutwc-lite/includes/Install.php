@@ -118,6 +118,7 @@ class Install {
 		SettingsManager::instance()->add_setting( 'turnstile_theme', 'light' );
 		SettingsManager::instance()->add_setting( 'turnstile_size', 'normal' );
 		SettingsManager::instance()->add_setting( 'turnstile_guest_only', 'no' );
+		SettingsManager::instance()->add_setting( 'turnstile_allow_bypass', 'no' );
 		SettingsManager::instance()->add_setting( 'pickup_option_label', '' );
 		SettingsManager::instance()->add_setting( 'pickup_ship_option_label', '' );
 		SettingsManager::instance()->add_setting( 'pickup_shipping_method_other_label', '' );

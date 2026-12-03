@@ -7301,6 +7301,31 @@
             "args": 1
         },
         {
+            "name": "cfw_show_floating_cart_button",
+            "file": "Features/SideCart.php",
+            "type": "filter",
+            "doc": {
+                "description": "Filters whether to output the side cart's floating button on the current page.",
+                "long_description": "",
+                "tags": [
+                    {
+                        "name": "since",
+                        "content": "11.5.2"
+                    },
+                    {
+                        "name": "param",
+                        "content": "Whether to show the button. Default true everywhere but the cart page.",
+                        "types": [
+                            "bool"
+                        ],
+                        "variable": "$show"
+                    }
+                ],
+                "long_description_html": ""
+            },
+            "args": 1
+        },
+        {
             "name": "cfw_show_klarna_checkout_express_button",
             "file": "Compatibility/Gateways/KlarnaCheckout.php",
             "type": "filter",
@@ -8159,6 +8184,31 @@
                     {
                         "name": "since",
                         "content": "2.0.0"
+                    }
+                ],
+                "long_description_html": ""
+            },
+            "args": 1
+        },
+        {
+            "name": "cfw_update_checkout_timeout",
+            "file": "Managers/AssetManager.php",
+            "type": "filter",
+            "doc": {
+                "description": "Filters how many seconds the checkout waits for an update before unlocking it and showing an error.",
+                "long_description": "",
+                "tags": [
+                    {
+                        "name": "since",
+                        "content": "11.5.2"
+                    },
+                    {
+                        "name": "param",
+                        "content": "seconds, or 0 to wait indefinitely",
+                        "types": [
+                            "int"
+                        ],
+                        "variable": "$timeout"
                     }
                 ],
                 "long_description_html": ""
@@ -10929,6 +10979,11 @@
                         "name": "since",
                         "content": "11.5.0",
                         "description": "Applies on the checkout page again, not only in the side cart."
+                    },
+                    {
+                        "name": "since",
+                        "content": "11.5.2",
+                        "description": "Also replaces \"Free!\" until the shopper has entered the address fields shipping rates depend on."
                     }
                 ],
                 "long_description_html": "<p>Applies on checkout and in the side cart; the default text depends on which one is showing.</p>"

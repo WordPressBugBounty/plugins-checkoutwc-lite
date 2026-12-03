@@ -751,6 +751,14 @@ class AssetManager {
 					'dist_path'                 => CFW_PATH_ASSETS,
 					'is_rtl'                    => is_rtl(),
 					'cart_hash_key'             => cfw_apply_filters( 'woocommerce_cart_hash_key', 'wc_cart_hash_' . md5( get_current_blog_id() . '_' . get_site_url( get_current_blog_id(), '/' ) . get_template() ) ),
+					/**
+					 * Filters how many seconds the checkout waits for an update before unlocking it and showing an error.
+					 *
+					 * @since 11.5.2
+					 *
+					 * @param int $timeout seconds, or 0 to wait indefinitely
+					 */
+					'update_checkout_timeout'   => absint( apply_filters( 'cfw_update_checkout_timeout', 30 ) ),
 				],
 				'runtime_params'  => [
 					'runtime_email_matched_user' => false, // default to false

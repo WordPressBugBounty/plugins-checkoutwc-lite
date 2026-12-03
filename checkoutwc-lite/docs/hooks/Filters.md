@@ -4454,6 +4454,7 @@ Applies on checkout and in the side cart; the default text depends on which one 
 | ------- | ----------- |
 | `2.0.0` | Introduced. |
 | `11.5.0` | Introduced. |
+| `11.5.2` | Introduced. |
 
 Source: `functions.php`
 
@@ -4510,6 +4511,24 @@ Filters whether to show customer information tab
 | `3.0.0` | Introduced. |
 
 Source: `functions.php`
+
+## `cfw_show_floating_cart_button`
+
+Filters whether to output the side cart's floating button on the current page.
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `$show` | `bool` | Whether to show the button. Default true everywhere but the cart page. |
+
+**Changelog**
+
+| Version | Description |
+| ------- | ----------- |
+| `11.5.2` | Introduced. |
+
+Source: `Features/SideCart.php`
 
 ## `cfw_show_gateway_{$gateway->id}`
 
@@ -5506,6 +5525,24 @@ Filters whether to redirect the checkout page during refresh
 | `2.0.0` | Introduced. |
 
 Source: `Action/UpdateCheckoutAction.php`
+
+## `cfw_update_checkout_timeout`
+
+Filters how many seconds the checkout waits for an update before unlocking it and showing an error.
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `$timeout` | `int` | seconds, or 0 to wait indefinitely |
+
+**Changelog**
+
+| Version | Description |
+| ------- | ----------- |
+| `11.5.2` | Introduced. |
+
+Source: `Managers/AssetManager.php`
 
 ## `cfw_update_payment_methods`
 
