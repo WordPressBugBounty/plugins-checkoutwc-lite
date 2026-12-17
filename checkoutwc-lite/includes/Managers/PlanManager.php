@@ -19,6 +19,15 @@ class PlanManager {
 		'agency' => 4,
 	];
 
+	/** @var string lock audience: CheckoutWC Lite */
+	private const LOCK_AUDIENCE_LITE = 'lite';
+
+	/** @var string lock audience: the paid build without a working license */
+	private const LOCK_AUDIENCE_LICENSE = 'license';
+
+	/** @var string lock audience: a legacy Basic or Plus license */
+	private const LOCK_AUDIENCE_LEGACY = 'legacy';
+
 	protected static $plan_lookup = [];
 
 	/**
@@ -83,22 +92,105 @@ class PlanManager {
 	 * @return string
 	 */
 	public static function get_required_plan_message_html( string $minimum_plan = 'basic' ): string {
-		$minimum_level   = self::PLAN_HIERARCHY[ $minimum_plan ] ?? 0;
-		$user_plan_level = self::get_admin_plan_level();
+		$minimum_level = self::PLAN_HIERARCHY[ $minimum_plan ] ?? 0;
 
-		if ( ! $minimum_level || $user_plan_level >= $minimum_level ) {
+		if ( ! $minimum_level || self::get_admin_plan_level() >= $minimum_level ) {
 			return '';
 		}
 
-		if ( 0 === $user_plan_level ) {
-			return __( 'Available with a CheckoutWC license.', 'checkout-wc' );
+		switch ( self::get_lock_audience() ) {
+			case self::LOCK_AUDIENCE_LICENSE:
+				return __( 'Enter or renew your license key to turn this on.', 'checkout-wc' );
+			case self::LOCK_AUDIENCE_LEGACY:
+				return __( 'Available on current CheckoutWC plans.', 'checkout-wc' );
+			default:
+				return __( 'Available with CheckoutWC Premium.', 'checkout-wc' );
+		}
+	}
+
+	/**
+	 * Returns the short label for a locked feature, such as "Premium Required".
+	 *
+	 * @since 11.6.0
+	 *
+	 * @return string
+	 */
+	public static function get_lock_label(): string {
+		switch ( self::get_lock_audience() ) {
+			case self::LOCK_AUDIENCE_LICENSE:
+				return __( 'License Required', 'checkout-wc' );
+			case self::LOCK_AUDIENCE_LEGACY:
+				return __( 'Upgrade Required', 'checkout-wc' );
+			default:
+				return __( 'Premium Required', 'checkout-wc' );
+		}
+	}
+
+	/**
+	 * Returns the button for a locked feature: where it leads, and whether it opens checkoutwc.com in a new tab.
+	 *
+	 * @since 11.6.0
+	 *
+	 * @param string $placement where the button sits, for the UTM tag
+	 *
+	 * @return array{label: string, url: string, new_tab: bool}
+	 */
+	public static function get_lock_action( string $placement ): array {
+		switch ( self::get_lock_audience() ) {
+			case self::LOCK_AUDIENCE_LICENSE:
+				return [
+					'label'   => __( 'Manage License', 'checkout-wc' ),
+					'url'     => self::get_license_url(),
+					'new_tab' => false,
+				];
+			case self::LOCK_AUDIENCE_LEGACY:
+				return [
+					'label'   => __( 'Upgrade Your Plan', 'checkout-wc' ),
+					'url'     => UpgradeUrl::get( $placement, UpgradeUrl::ACCOUNT_URL ),
+					'new_tab' => true,
+				];
+			default:
+				return [
+					'label'   => __( 'Upgrade to Premium', 'checkout-wc' ),
+					'url'     => UpgradeUrl::get( $placement ),
+					'new_tab' => true,
+				];
+		}
+	}
+
+	/**
+	 * Determines whether a paid build is missing a working license, so locks point to the license instead of an upgrade.
+	 *
+	 * @since 11.6.0
+	 *
+	 * @return bool
+	 */
+	public static function is_license_needed(): bool {
+		return self::LOCK_AUDIENCE_LICENSE === self::get_lock_audience();
+	}
+
+	/**
+	 * Returns the URL of the Dashboard's Your plan card, where the license key is managed.
+	 *
+	 * @since 11.6.0
+	 *
+	 * @return string
+	 */
+	public static function get_license_url(): string {
+		return admin_url( 'admin.php?page=cfw-settings#license' );
+	}
+
+	/**
+	 * Returns who a lock speaks to: Lite, a paid build without a working license, or a legacy plan below the feature's level.
+	 *
+	 * @return string one of the LOCK_AUDIENCE_* constants
+	 */
+	private static function get_lock_audience(): string {
+		if ( 0 < self::get_admin_plan_level() ) {
+			return self::LOCK_AUDIENCE_LEGACY;
 		}
 
-		return sprintf(
-			/* translators: %s: CheckoutWC account page URL */
-			__( 'Available when you <a href="%s" target="_blank">upgrade your plan</a>.', 'checkout-wc' ),
-			esc_url( UpgradeUrl::get( 'locked-feature', UpgradeUrl::ACCOUNT_URL ) )
-		);
+		return UpgradeUrl::is_paid_build() ? self::LOCK_AUDIENCE_LICENSE : self::LOCK_AUDIENCE_LITE;
 	}
 
 	/**

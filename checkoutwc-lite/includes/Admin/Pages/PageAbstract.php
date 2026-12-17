@@ -6,7 +6,6 @@ use Objectiv\Plugins\Checkout\Admin\UpgradeUrl;
 use Objectiv\Plugins\Checkout\Managers\PlanManager;
 use Objectiv\Plugins\Checkout\Managers\SettingsManager;
 use Objectiv\Plugins\Checkout\Managers\UpdatesManager;
-use WP_Admin_Bar;
 
 /**
  * Class Admin
@@ -49,7 +48,6 @@ abstract class PageAbstract {
 
 	public function init() {
 		add_action( 'admin_menu', [ $this, 'setup_menu' ], $this->priority );
-		add_action( 'admin_bar_menu', [ $this, 'add_admin_bar_menu_node' ], 100 + $this->priority );
 		add_action( 'admin_enqueue_scripts', [ $this, 'maybe_set_script_data' ], 1000 );
 		add_action( 'admin_enqueue_scripts', [ $this, 'enqueue_scripts' ], 1001 );
 	}
@@ -77,7 +75,7 @@ abstract class PageAbstract {
 	 */
 	public function output_with_wrap() {
 		cfw_do_action( 'cfw_admin_output_page', $this->get_slug() );
-		$hide_settings_button = ( isset( $_GET['subpage'] ) && 'templates' === $_GET['subpage'] ) || ( isset( $_GET['page'] ) && 'cfw-settings-appearance' === $_GET['page'] && empty( $_GET['subpage'] ) ) || ( isset( $_GET['page'] ) && in_array( $_GET['page'], [ 'cfw-settings', 'cfw-settings-support', 'cfw-settings-plan' ], true ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$hide_settings_button = ( isset( $_GET['page'] ) && in_array( $_GET['page'], [ 'cfw-settings', 'cfw-settings-support', 'cfw-settings-plan' ], true ) ) || $this->hides_save_button(); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		?>
 		<div class="cfw-admin-notices-container">
 			<div class="wp-header-end"></div>
@@ -103,9 +101,9 @@ abstract class PageAbstract {
 							<ol role="list" class="flex items-center min-w-0 space-x-2">
 								<li class="m-0 max-sm:hidden">
 									<div class="flex items-center">
-										<span class="ml-2 text-sm font-medium text-gray-800">
-											<?php _e( 'CheckoutWC', 'checkout-wc' ); ?>
-										</span>
+										<a class="ml-2 text-sm font-medium text-gray-800 no-underline hover:underline" href="<?php echo esc_url( admin_url( 'admin.php?page=cfw-settings' ) ); ?>">
+											<?php esc_html_e( 'CheckoutWC', 'checkout-wc' ); ?>
+										</a>
 									</div>
 								</li>
 								<li class="m-0 min-w-0">
@@ -159,27 +157,6 @@ abstract class PageAbstract {
 						</button>
 					</div>
 				<?php endif; ?>
-			</div>
-		</div>
-		<?php
-	}
-
-	public function premium_lock_html( $required_plan = 'basic' ) {
-		?>
-		<!-- Lock Overlay -->
-		<div class="fixed backdrop-blur-[2px] bg-white/40 inset-0 flex flex-col items-center justify-center z-50">
-			<div class="space-y-4">
-				<p class="flex justify-center">
-					<a href="<?php echo esc_url( UpgradeUrl::get( 'admin-page-' . $this->get_slug() ) ); ?>" class="bg-blue-600 hover:bg-blue-700 text-white hover:text-white font-bold py-4 px-6 rounded">
-						Unlock with Premium
-					</a>
-				</p>
-
-				<div class="text-center italic">
-					<?php
-					echo wp_kses_post( PlanManager::get_required_plan_message_html( $required_plan ) );
-					?>
-				</div>
 			</div>
 		</div>
 		<?php
@@ -259,45 +236,6 @@ abstract class PageAbstract {
 	}
 
 	/**
-	 * Add admin bar menu node
-	 *
-	 * @param WP_Admin_Bar $admin_bar The admin bar object.
-	 */
-	public function add_admin_bar_menu_node( WP_Admin_Bar $admin_bar ) {
-		if ( ! $this->can_show_admin_bar_button() ) {
-			return;
-		}
-
-		$admin_bar->add_node(
-			[
-				'id'     => $this->slug,
-				'title'  => $this->title,
-				'href'   => $this->get_url(),
-				'parent' => self::$parent_slug,
-			]
-		);
-	}
-
-	/**
-	 * Can show admin bar button?
-	 *
-	 * @return bool
-	 */
-	public function can_show_admin_bar_button(): bool {
-		/**
-		 * Filters whether to show the admin bar button
-		 *
-		 * @param bool $show Whether to show the admin bar button
-		 * @since 3.0.0
-		 */
-		if ( ! apply_filters( 'cfw_do_admin_bar', current_user_can( 'manage_options' ) && ( SettingsManager::instance()->get_setting( 'hide_admin_bar_button' ) !== 'yes' || is_cfw_page() ) ) ) {
-			return false;
-		}
-
-		return true;
-	}
-
-	/**
 	 * Get parent slug
 	 *
 	 * @return string
@@ -316,32 +254,34 @@ abstract class PageAbstract {
 	}
 
 	/**
-	 * @param string $required_plans Locked-feature message from PlanManager::get_required_plan_message_html().
+	 * Whether the page hides its Save Changes buttons, for screens with nothing to save.
+	 *
+	 * @since 11.6.0
+	 *
+	 * @return bool
+	 */
+	protected function hides_save_button(): bool {
+		return false;
+	}
+
+	/**
+	 * @param string $required_plans Unused since 11.6.0: the notice shows only the lock label and button.
 	 * @return string
 	 */
-	public function get_old_style_upgrade_required_notice( string $required_plans ): string {
+	public function get_old_style_upgrade_required_notice( string $required_plans = '' ): string { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found
 		ob_start();
 		?>
+		<?php $action = PlanManager::get_lock_action( 'admin-page-' . $this->get_slug() ); ?>
 		<div class='cfw-license-upgrade-blocker-og cfw-tw'>
 			<div class="inner text-base">
 				<h3 class="text-xl font-bold mb-4">
-					<?php _e( 'Upgrade Your Plan', 'checkout-wc' ); ?>
+					<?php echo esc_html( PlanManager::get_lock_label() ); ?>
 				</h3>
 
-				<?php
-				echo wp_kses_post( $required_plans );
-				?>
-				<p class="text-base">
-					<?php
-					echo wp_kses_post(
-					sprintf(
-						/* translators: %1$s: Account URL, %2$s: Help URL */
-						__( 'You can upgrade your license in <a class="text-blue-600 underline" target="_blank" href="%1$s">Account</a>. For help upgrading your license, <a class="text-blue-600 underline" target="_blank" href="%2$s">click here.</a>', 'checkout-wc' ),
-						'https://www.checkoutwc.com/account/',
-						'https://kb.checkoutwc.com/article/53-upgrading-your-license'
-					)
-					);
-					?>
+				<p>
+					<a href="<?php echo esc_url( $action['url'] ); ?>" <?php echo $action['new_tab'] ? 'target="_blank"' : ''; ?> class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-blue-600 hover:bg-blue-500 hover:text-white">
+						<?php echo esc_html( $action['label'] ); ?>
+					</a>
 				</p>
 			</div>
 		</div>
@@ -398,7 +338,10 @@ abstract class PageAbstract {
 			'plan_level'   => PlanManager::get_admin_plan_level(),
 			'labels'       => [],
 			// getUpgradeUrl() reads this: the browser can't tell the paid build from Lite.
-			'utm_campaign' => UpgradeUrl::get_campaign(),
+			'utm_campaign'   => UpgradeUrl::get_campaign(),
+			// Locks in a paid build without a working license point to the license, not an upgrade.
+			'license_needed' => PlanManager::is_license_needed(),
+			'license_url'    => PlanManager::get_license_url(),
 		];
 
 		foreach ( PlanManager::PLAN_HIERARCHY as $plan => $level ) {

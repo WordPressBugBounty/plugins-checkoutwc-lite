@@ -192,12 +192,10 @@ class SlotsAPI {
 			];
 		}
 
-		// A payload with no items at all, when slots already hold some, means the client sent nothing
-		// rather than the merchant having emptied every slot by hand. Writing it replaces the whole
-		// registry with nothing, which is how an entire slot configuration disappears with no way back.
-		// The cost of the guard is that genuinely clearing every slot at once does not stick; the
-		// merchant sees the items return on reload, which is recoverable in a way that data loss is not.
-		if ( $this->has_no_items( $clean_assignments ) && ! $this->has_no_items( $manager->get_slots() ) ) {
+		// A payload naming no slots at all, when slots already hold some, means the client sent nothing
+		// (a broken or empty snapshot) and writing it would wipe the whole slot configuration. A merchant
+		// emptying slots by hand still sends each slot, with an empty list, so that saves normally.
+		if ( empty( $clean_assignments ) && ! $this->has_no_items( $manager->get_slots() ) ) {
 			return rest_ensure_response(
 				[
 					'success' => false,

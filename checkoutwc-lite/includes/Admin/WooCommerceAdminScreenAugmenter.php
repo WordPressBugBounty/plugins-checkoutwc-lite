@@ -30,8 +30,9 @@ class WooCommerceAdminScreenAugmenter {
 
 	public function mark_possibly_overridden_shipping_settings( array $settings ): array {
 		foreach ( $settings as $key => $setting ) {
-			if ( 'woocommerce_shipping_cost_requires_address' === $setting['id'] ) {
-				$settings[ $key ]['desc'] = "{$setting['desc']} **";
+			// Other plugins' sections can include settings without an ID or description.
+			if ( 'woocommerce_shipping_cost_requires_address' === ( $setting['id'] ?? '' ) ) {
+				$settings[ $key ]['desc'] = ( $setting['desc'] ?? '' ) . ' **';
 			}
 		}
 
@@ -43,7 +44,7 @@ class WooCommerceAdminScreenAugmenter {
 		<div id="message" class="updated woocommerce-message inline">
 			<p>
 				<strong><?php _e( 'CheckoutWC:' ); ?></strong>
-				<?php _e( 'Settings marked with asterisks (**) may be overridden on the checkout page based on your Login and Registration settings. (CheckoutWC > Pages)' ); ?>
+				<?php esc_html_e( 'Settings marked with asterisks (**) may be overridden on the checkout page by the Customer Accounts settings in the CheckoutWC Checkout Editor.', 'checkout-wc' ); ?>
 			</p>
 		</div>
 		<?php
@@ -51,8 +52,8 @@ class WooCommerceAdminScreenAugmenter {
 
 	public function mark_possibly_overridden_account_settings( array $settings ): array {
 		foreach ( $settings as $key => $setting ) {
-			if ( 'woocommerce_registration_generate_username' === $setting['id'] || 'woocommerce_registration_generate_password' === $setting['id'] ) {
-				$settings[ $key ]['desc'] = "{$setting['desc']} **";
+			if ( in_array( $setting['id'] ?? '', [ 'woocommerce_registration_generate_username', 'woocommerce_registration_generate_password' ], true ) ) {
+				$settings[ $key ]['desc'] = ( $setting['desc'] ?? '' ) . ' **';
 			}
 		}
 

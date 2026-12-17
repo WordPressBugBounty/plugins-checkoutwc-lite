@@ -8,6 +8,19 @@ use WP_Error;
 use WP_REST_Server;
 
 class SettingsAPI {
+	/**
+	 * The WordPress options the Checkout Editor reads and writes through the wp_option/ prefix.
+	 *
+	 * @since 11.6.0
+	 *
+	 * @var string[]
+	 */
+	public const EDITOR_WP_OPTIONS = [
+		'woocommerce_checkout_phone_field',
+		'woocommerce_checkout_company_field',
+		'woocommerce_checkout_address_2_field',
+	];
+
 	public function __construct() {
 		add_action( 'rest_api_init', [ $this, 'register_route' ] );
 	}
@@ -54,6 +67,14 @@ class SettingsAPI {
 		);
 	}
 
+	/**
+	 * Returns one setting, or one of the Checkout Editor's WordPress options.
+	 *
+	 * @since 11.6.0
+	 *
+	 * @param \WP_REST_Request $request
+	 * @return \WP_REST_Response|WP_Error
+	 */
 	public function get_setting( \WP_REST_Request $request ) {
 		$key = $request->get_param( 'setting_key' );
 
@@ -68,6 +89,10 @@ class SettingsAPI {
 			// The prefix has to come off before the lookup as well as off the key echoed back, or every
 			// wp_option-backed setting reads as null through this endpoint.
 			$option_name = str_replace( 'wp_option/', '', $key );
+
+			if ( ! self::is_allowed_wp_option( $option_name ) ) {
+				return new WP_Error( 'rest_forbidden', "Option $option_name is not available through this endpoint.", [ 'status' => 403 ] );
+			}
 
 			return rest_ensure_response(
 				[
@@ -85,6 +110,14 @@ class SettingsAPI {
 		);
 	}
 
+	/**
+	 * Returns several settings, refusing wp_option/ names outside the allow list.
+	 *
+	 * @since 11.6.0
+	 *
+	 * @param \WP_REST_Request $request
+	 * @return \WP_REST_Response|WP_Error
+	 */
 	public function get_multiple_settings( \WP_REST_Request $request ) {
 		$manager       = SettingsManager::instance();
 		$body          = json_decode( $request->get_body() );
@@ -110,7 +143,16 @@ class SettingsAPI {
 
 			if ( stripos( $name, 'wp_option/' ) === 0 ) {
 				$option_name = str_replace( 'wp_option/', '', $name );
-				$value       = get_option( $option_name );
+
+				if ( ! self::is_allowed_wp_option( $option_name ) ) {
+					$response_data[] = [
+						'name'  => $name,
+						'error' => "Option $option_name is not available through this endpoint.",
+					];
+					continue;
+				}
+
+				$value = get_option( $option_name );
 			} else {
 				$value = $manager->get_setting( $name, $keys );
 			}
@@ -133,6 +175,14 @@ class SettingsAPI {
 		return rest_ensure_response( $response_data );
 	}
 
+	/**
+	 * Saves one setting, refusing wp_option/ names outside the allow list.
+	 *
+	 * @since 11.6.0
+	 *
+	 * @param \WP_REST_Request $request
+	 * @return \WP_REST_Response|WP_Error
+	 */
 	public function update_setting( \WP_REST_Request $request ) {
 		$manager       = SettingsManager::instance();
 		$key           = $request->get_param( 'setting_key' );
@@ -166,6 +216,16 @@ class SettingsAPI {
 
 		if ( stripos( $key, 'wp_option/' ) === 0 ) {
 			$option_name = str_replace( 'wp_option/', '', $key );
+
+			if ( ! self::is_allowed_wp_option( $option_name ) ) {
+				return rest_ensure_response(
+					[
+						'success' => false,
+						'error'   => "Option $option_name is not available through this endpoint.",
+					]
+				);
+			}
+
 			update_option( $option_name, $value );
 		} else {
 			$manager->update_setting( $key, $value, $keys );
@@ -185,6 +245,14 @@ class SettingsAPI {
 		return rest_ensure_response( $response );
 	}
 
+	/**
+	 * Saves several settings, refusing wp_option/ names outside the allow list.
+	 *
+	 * @since 11.6.0
+	 *
+	 * @param \WP_REST_Request $request
+	 * @return \WP_REST_Response|WP_Error
+	 */
 	public function update_multiple_settings( \WP_REST_Request $request ) {
 		$manager       = SettingsManager::instance();
 		$body          = json_decode( $request->get_body() );
@@ -221,6 +289,16 @@ class SettingsAPI {
 
 			if ( stripos( $name, 'wp_option/' ) === 0 ) {
 				$option_name = str_replace( 'wp_option/', '', $name );
+
+				if ( ! self::is_allowed_wp_option( $option_name ) ) {
+					$response_data[] = [
+						'name'    => $name,
+						'success' => false,
+						'error'   => "Option $option_name is not available through this endpoint.",
+					];
+					continue;
+				}
+
 				update_option( $option_name, $value );
 				$newValue = get_option( $option_name );
 			} else {
@@ -312,6 +390,18 @@ class SettingsAPI {
 		}
 
 		return CodeSettings::is_code_option( $option_name ) && ! CodeSettings::current_user_can_edit_code();
+	}
+
+	/**
+	 * Determines whether a WordPress option may be read or written through the wp_option/ prefix.
+	 *
+	 * @since 11.6.0
+	 *
+	 * @param string $option_name option name without the wp_option/ prefix
+	 * @return bool
+	 */
+	public static function is_allowed_wp_option( string $option_name ): bool {
+		return in_array( $option_name, self::EDITOR_WP_OPTIONS, true );
 	}
 
 	public function can_access_settings_api(): bool {

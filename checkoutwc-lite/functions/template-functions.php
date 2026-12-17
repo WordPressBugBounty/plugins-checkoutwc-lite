@@ -262,7 +262,7 @@ function cfw_wc_print_notices( bool $clear_notices = true ) {
 					<?php $used_alert_ids[] = $alert_id; ?>
 					<div id="cfw-alert-<?php echo esc_attr( $alert_id ); ?>" class="cfw-alert <?php echo esc_attr( $type_class_mapping[ $type ] ); ?>">
 						<div class="message">
-							<?php echo $message; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+							<?php echo wc_kses_notice( $message ); ?>
 						</div>
 					</div>
 				<?php endforeach; ?>

@@ -2,18 +2,18 @@
 /**
  * Plugin Name: CheckoutWC Lite
  * Plugin URI:  https://www.checkoutwc.com
- * Description: Beautiful conversion optimized checkout templates for WooCommerce.
+ * Description: Replace the WooCommerce checkout with a fast, Shopify-style checkout that turns more visitors into buyers.
  * Author: Kestrel
  * Author URI: https://kestrelwp.com/
  * Text Domain: checkout-wc
  * Domain Path: /i18n/languages
- * Version: 11.5.2
+ * Version: 11.6.0
  * Requires Plugins: woocommerce
  * Requires at least: 5.2
  * Requires PHP: 7.4
- * Tested up to: 7.1.5
+ * Tested up to: 7.2
  * WC requires at least: 8.2
- * WC tested up to: 11.3.1
+ * WC tested up to: 11.3.2
  * Build: <build_hash>
  * Copyright: (c) 2018-2026 Kestrel Commerce LLC [support@kestrelwp.com]
  * License: GNU General Public License v3.0
@@ -49,7 +49,7 @@ if ( defined( 'CFW_VERSION' ) ) {
 
 define( 'CFW_NAME', 'Checkout for WooCommerce' );
 define( 'CFW_UPDATE_URL', 'https://www.checkoutwc.com' );
-define( 'CFW_VERSION', '11.5.2' );
+define( 'CFW_VERSION', '11.6.0' );
 define( 'CFW_PATH', __DIR__ );
 define( 'CFW_URL', plugins_url( '/', __FILE__ ) );
 define( 'CFW_MAIN_FILE', __FILE__ );

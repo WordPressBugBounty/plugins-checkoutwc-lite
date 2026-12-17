@@ -26,8 +26,6 @@ use Objectiv\Plugins\Checkout\Admin\Notices\GatewayProblemsNotice;
 use Objectiv\Plugins\Checkout\Admin\Notices\LiteEmailOptIn;
 use Objectiv\Plugins\Checkout\Admin\Notices\PortoWarning;
 use Objectiv\Plugins\Checkout\Admin\Notices\WoostifyWarning;
-use Objectiv\Plugins\Checkout\Admin\Pages\AbandonedCartRecoveryAdminFree;
-use Objectiv\Plugins\Checkout\Admin\Pages\ABTestingAdminFree;
 use Objectiv\Plugins\Checkout\Admin\Pages\AdminPagesRegistry;
 use Objectiv\Plugins\Checkout\Admin\Pages\Advanced;
 use Objectiv\Plugins\Checkout\Admin\Pages\Appearance;
@@ -35,13 +33,15 @@ use Objectiv\Plugins\Checkout\Admin\Pages\CheckoutEditor;
 use Objectiv\Plugins\Checkout\Admin\Pages\ExpressCheckout;
 use Objectiv\Plugins\Checkout\Admin\Pages\General;
 use Objectiv\Plugins\Checkout\Admin\Pages\Integrations;
-use Objectiv\Plugins\Checkout\Admin\Pages\LocalPickupAdminFree;
-use Objectiv\Plugins\Checkout\Admin\Pages\OrderBumpsAdminFree;
+use Objectiv\Plugins\Checkout\Admin\Pages\Legacy\Appearance as LegacyAppearance;
+use Objectiv\Plugins\Checkout\Admin\Pages\Legacy\LegacyPageAbstract;
+use Objectiv\Plugins\Checkout\Admin\Pages\Legacy\WooCommercePages as LegacyWooCommercePages;
+use Objectiv\Plugins\Checkout\Admin\Pages\LiteLockedPage;
+use Objectiv\Plugins\Checkout\Admin\Pages\LocalPickupAdmin;
 use Objectiv\Plugins\Checkout\Admin\Pages\PageController;
 use Objectiv\Plugins\Checkout\Admin\Pages\Plan;
-use Objectiv\Plugins\Checkout\Admin\Pages\SideCartAdminFree;
 use Objectiv\Plugins\Checkout\Admin\Pages\Support;
-use Objectiv\Plugins\Checkout\Admin\Pages\TrustBadgesAdminFree;
+use Objectiv\Plugins\Checkout\Admin\Pages\TrustBadges as TrustBadgesAdminPage;
 use Objectiv\Plugins\Checkout\Admin\Pages\WooCommercePages;
 use Objectiv\Plugins\Checkout\Admin\ShippingPhoneController;
 use Objectiv\Plugins\Checkout\Admin\UpgradeUrl;
@@ -263,6 +263,7 @@ use Objectiv\Plugins\Checkout\Managers\NoticesManager;
 use Objectiv\Plugins\Checkout\Managers\PlanManager;
 use Objectiv\Plugins\Checkout\Managers\SettingsManager;
 use Objectiv\Plugins\Checkout\Managers\SlotManager;
+use Objectiv\Plugins\Checkout\Managers\UpdatesManager;
 use Objectiv\Plugins\Checkout\Model\DetectedPaymentGateway;
 use Objectiv\Plugins\Checkout\Model\Template;
 use Objectiv\Plugins\Checkout\PhpErrorOutputSuppressor;
@@ -325,9 +326,7 @@ add_action(
 		// Auto-assign bumps to their slot when saved via classic editor / wp-admin.
 		add_action( 'save_post_cfw_order_bumps', [ SlotManager::instance(), 'maybe_auto_assign_bump_to_slot' ], 20, 3 );
 
-		// Apply per-badge slot choices from the Trust Badges settings page, then
-		// remove any deleted trust badges from slot assignments.
-		add_action( 'cfw_updated_setting__cfw_trust_badges', [ SlotManager::instance(), 'reconcile_trust_badge_slots' ], 9, 2 );
+		// Remove any deleted trust badges from slot assignments.
 		add_action( 'cfw_updated_setting__cfw_trust_badges', [ SlotManager::instance(), 'remove_deleted_trust_badges_from_slots' ], 10, 2 );
 
 		// Remove permanently-deleted order bumps from slot assignments.
@@ -352,23 +351,25 @@ add_action(
 	'init',
 	function() {
 		// Handles the parent menu and the Dashboard - instantiate here to avoid translation loading issues
-		$appearance_admin_page = new Appearance();
-		$general_admin_page    = new General( $appearance_admin_page );
+		$general_admin_page = new General();
 
 		// These priorities start at 70 because General sets up the main menu on $priority - 5
 		// 65 is our target priority for our admin parent menu
+		// The retired pages redirect to the Checkout Editor, unless cfw_restore_legacy_admin_pages brings them back.
+		$restore_legacy_pages = LegacyPageAbstract::is_enabled();
+
 		$admin_pages = [
 			'general'                 => $general_admin_page->set_priority( 70 ),
-			'appearance'              => $appearance_admin_page->set_priority( 72 ),
-			'woocommerce_pages'       => ( new WooCommercePages() )->set_priority( 75 ),
+			'appearance'              => ( $restore_legacy_pages ? new LegacyAppearance() : new Appearance() )->set_priority( 72 ),
+			'woocommerce_pages'       => ( $restore_legacy_pages ? new LegacyWooCommercePages() : new WooCommercePages() )->set_priority( 75 ),
 			'checkout_editor'         => ( new CheckoutEditor() )->set_priority( 76 ),
 			'express_checkout'        => ( new ExpressCheckout() )->set_priority( 77 ),
-			'side_cart'               => ( new SideCartAdminFree() )->set_priority( 80 ),
-			'trust_badges'            => ( new TrustBadgesAdminFree() )->set_priority( 90 ),
-			'order_bumps'             => ( new OrderBumpsAdminFree() )->set_priority( 95 ),
-			'ab_testing'              => ( new ABTestingAdminFree() )->set_priority( 96 ),
-			'local_pickup'            => ( new LocalPickupAdminFree() )->set_priority( 102 ),
-			'abandoned_cart_recovery' => ( new AbandonedCartRecoveryAdminFree() )->set_priority( 104 ),
+			'side_cart'               => ( new LiteLockedPage( __( 'Side Cart Editor', 'checkout-wc' ), 'cfw_manage_side_cart', 'side-cart' ) )->set_priority( 71 ),
+			'trust_badges'            => ( new TrustBadgesAdminPage() )->set_priority( 90 ),
+			'order_bumps'             => ( new LiteLockedPage( __( 'Order Bumps', 'checkout-wc' ), 'cfw_manage_order_bumps', 'order_bumps' ) )->set_priority( 95 ),
+			'ab_testing'              => ( new LiteLockedPage( __( 'A/B Testing', 'checkout-wc' ), 'cfw_manage_ab_tests', 'ab_testing' ) )->set_priority( 96 ),
+			'local_pickup'            => ( new LocalPickupAdmin() )->set_priority( 102 ),
+			'abandoned_cart_recovery' => ( new LiteLockedPage( __( 'Cart Recovery', 'checkout-wc' ), 'cfw_manage_acr', 'acr' ) )->set_priority( 104 ),
 			'integrations'            => ( new Integrations() )->set_priority( 105 ),
 			'advanced'                => ( new Advanced() )->set_priority( 110 ),
 			'support'                 => ( new Support() )->set_priority( 120 ),
@@ -391,18 +392,20 @@ add_action(
 	}
 );
 
-// Lite links to its own Upgrade page instead.
-if ( defined( 'CFW_PREMIUM_PLAN_IDS' ) && ! PlanManager::has_admin_plan_or_higher() ) {
+// Lite links to the upgrade page on checkoutwc.com; the paid build without a working license links to the Dashboard's license card.
+if ( ! defined( 'CFW_PREMIUM_PLAN_IDS' ) || ! PlanManager::has_admin_plan_or_higher() ) {
 	add_action(
 		'admin_menu',
 		function() {
-			add_submenu_page(
-				'cfw-settings',
-				esc_html__( 'Upgrade to Premium', 'checkout-wc' ),
-				esc_html__( 'Upgrade to Premium', 'checkout-wc' ),
-				'manage_options',
-				esc_url( UpgradeUrl::get( 'admin-menu' ) )
-			);
+			if ( PlanManager::is_license_needed() ) {
+				$label = 'expired' === UpdatesManager::instance()->get_field_value( 'key_status' ) ? __( 'Renew License', 'checkout-wc' ) : __( 'Activate License', 'checkout-wc' );
+				$url   = PlanManager::get_license_url();
+			} else {
+				$label = __( 'Upgrade to Premium', 'checkout-wc' );
+				$url   = UpgradeUrl::get( 'admin-menu' );
+			}
+
+			add_submenu_page( 'cfw-settings', esc_html( $label ), esc_html( $label ), 'manage_options', esc_url( $url ) );
 		},
 		125
 	);
@@ -734,7 +737,7 @@ add_filter(
 add_action(
 	'init',
 	function() {
-		if ( isset( $_GET['clear-all-acr-carts'], $_GET['nonce'] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['nonce'] ) ), 'clear-all-acr-carts' ) ) {
+		if ( isset( $_GET['clear-all-acr-carts'], $_GET['nonce'] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['nonce'] ) ), 'clear-all-acr-carts' ) && current_user_can( 'cfw_manage_acr' ) ) {
 			global $wpdb;
 
 			$table_name = $wpdb->prefix . 'cfw_acr_carts';

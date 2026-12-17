@@ -2,13 +2,18 @@
 
 namespace Objectiv\Plugins\Checkout\Admin\Pages;
 
+use Objectiv\Plugins\Checkout\Admin\DesignSettings;
 use Objectiv\Plugins\Checkout\Admin\Pages\Premium\OrderBumps;
+use Objectiv\Plugins\Checkout\API\PickupLocationsEditorAPI;
 use Objectiv\Plugins\Checkout\EditorPreviewCart;
+use Objectiv\Plugins\Checkout\Features\LocalPickup;
 use Objectiv\Plugins\Checkout\Managers\BadgeIconRegistry;
 use Objectiv\Plugins\Checkout\Managers\CustomFieldManager;
 use Objectiv\Plugins\Checkout\Managers\SettingsManager;
+use Objectiv\Plugins\Checkout\Compatibility\Plugins\Reviewbird;
 use Objectiv\Plugins\Checkout\Managers\SlotManager;
 use Objectiv\Plugins\Checkout\Managers\PlanManager;
+use Objectiv\Plugins\Checkout\Managers\StyleManager;
 use Objectiv\Plugins\Checkout\Model\Template;
 use Objectiv\Plugins\Checkout\WooFieldVisibility;
 use Automattic\WooCommerce\Internal\DataStores\Orders\CustomOrdersTableController;
@@ -91,10 +96,6 @@ class CheckoutEditor extends PageAbstract {
 		add_submenu_page( '', $this->title, $this->title, $this->capability, $this->slug, [ $this, 'output_with_wrap' ], $this->priority );
 	}
 
-	public function add_admin_bar_menu_node( \WP_Admin_Bar $admin_bar ) {
-		// No admin bar node for the editor.
-	}
-
 	public function output_with_wrap() {
 		cfw_do_action( 'cfw_admin_output_page', $this->get_slug() );
 
@@ -156,10 +157,6 @@ class CheckoutEditor extends PageAbstract {
 		// Editor-only settings: only the keys used by the editor sections (Template, Logo, Typography, Colors, Steps, Addresses, Cart Summary, Other).
 		$editor_settings = [];
 
-		// When the editor is previewing a template other than the saved active one, always show that
-		// template's defined defaults (consistent with the "Changing templates will update colors..." dialog).
-		// This also fixes the Lite→Pro upgrade bug where Lite wrote standard fallback defaults for Pro
-		// templates that didn't have their defaults.php, and add_option() won't overwrite those values.
 		$template           = new Template( $template_slug );
 		$template_defaults  = $template->get_default_settings();
 		$is_active_template = ( $template_slug === $saved_slug );
@@ -174,40 +171,40 @@ class CheckoutEditor extends PageAbstract {
 		$editor_settings[ $settings_manager->add_suffix( 'logo_margin', [ $template_slug ] ) ]        = $settings_manager->get_setting( 'logo_margin', [ $template_slug ] ) ?: '';
 
 		// Typography (template-scoped).
-		if ( $is_active_template ) {
-			$body_font_saved    = $settings_manager->get_setting( 'body_font', [ $template_slug ] );
-			$heading_font_saved = $settings_manager->get_setting( 'heading_font', [ $template_slug ] );
-			$editor_settings[ $settings_manager->add_suffix( 'body_font', [ $template_slug ] ) ]    = false !== $body_font_saved ? $body_font_saved : ( $template_defaults['body_font'] ?? '' );
-			$editor_settings[ $settings_manager->add_suffix( 'heading_font', [ $template_slug ] ) ] = false !== $heading_font_saved ? $heading_font_saved : ( $template_defaults['heading_font'] ?? '' );
-		} else {
-			$editor_settings[ $settings_manager->add_suffix( 'body_font', [ $template_slug ] ) ]    = $template_defaults['body_font'] ?? '';
-			$editor_settings[ $settings_manager->add_suffix( 'heading_font', [ $template_slug ] ) ] = $template_defaults['heading_font'] ?? '';
-		}
+		$body_font_saved    = $settings_manager->get_setting( 'body_font', [ $template_slug ] );
+		$heading_font_saved = $settings_manager->get_setting( 'heading_font', [ $template_slug ] );
+		$editor_settings[ $settings_manager->add_suffix( 'body_font', [ $template_slug ] ) ]    = false !== $body_font_saved ? $body_font_saved : ( $template_defaults['body_font'] ?? '' );
+		$editor_settings[ $settings_manager->add_suffix( 'heading_font', [ $template_slug ] ) ] = false !== $heading_font_saved ? $heading_font_saved : ( $template_defaults['heading_font'] ?? '' );
 
 		// Field label style (template-scoped, shown in the Typography section). Templates don't define a default, so the saved value always applies.
 		$editor_settings[ $settings_manager->add_suffix( 'label_style', [ $template_slug ] ) ] = $settings_manager->get_setting( 'label_style', [ $template_slug ] );
 
+		// Custom CSS (template-scoped, shown in the Template section), with its own on/off switch.
+		$custom_css = $settings_manager->get_setting( 'custom_css', [ $template_slug ] );
+
+		$editor_settings[ $settings_manager->add_suffix( 'enable_custom_css', [ $template_slug ] ) ] = StyleManager::is_custom_css_enabled( $template_slug );
+		$editor_settings[ $settings_manager->add_suffix( 'custom_css', [ $template_slug ] ) ]        = is_string( $custom_css ) ? $custom_css : '';
+
 		// Colors (template-scoped). active_theme_colors holds per-template settings (e.g. Glass accent color).
 		$color_section_ids  = [ 'body', 'buttons', 'breadcrumbs', 'cart_summary', 'header', 'footer', 'active_theme_colors' ];
-		$raw_color_settings = Appearance::get_theme_color_settings( $template_slug );
+		$raw_color_settings = DesignSettings::get_theme_color_settings( $template_slug );
+		$load_saved_colors  = $is_active_template || ! self::has_fallback_colors( $template );
 		foreach ( $color_section_ids as $section_id ) {
 			if ( isset( $raw_color_settings[ $section_id ]['settings'] ) ) {
 				foreach ( array_keys( $raw_color_settings[ $section_id ]['settings'] ) as $key ) {
-					if ( $is_active_template ) {
-						$saved = $settings_manager->get_setting( $key, [ $template_slug ] );
-						$value = false !== $saved ? $saved : ( $template_defaults[ $key ] ?? '' );
-					} else {
-						$value = $template_defaults[ $key ] ?? '';
-					}
+					$saved = $load_saved_colors ? $settings_manager->get_setting( $key, [ $template_slug ] ) : false;
+					$value = false !== $saved ? $saved : ( $template_defaults[ $key ] ?? '' );
 					$editor_settings[ $settings_manager->add_suffix( $key, [ $template_slug ] ) ] = $value;
 				}
 			}
 		}
 
 		// Steps.
-		$editor_settings['skip_shipping_step']       = $settings_manager->get_setting( 'skip_shipping_step' ) === 'yes';
-		$editor_settings['enable_order_review_step'] = $settings_manager->get_setting( 'enable_order_review_step' ) === 'yes';
-		$editor_settings['enable_one_page_checkout'] = $settings_manager->get_setting( 'enable_one_page_checkout' ) === 'yes';
+		$editor_settings['skip_shipping_step']               = $settings_manager->get_setting( 'skip_shipping_step' ) === 'yes';
+		$editor_settings['enable_order_review_step']         = $settings_manager->get_setting( 'enable_order_review_step' ) === 'yes';
+		$editor_settings['enable_one_page_checkout']         = $settings_manager->get_setting( 'enable_one_page_checkout' ) === 'yes';
+		$editor_settings['skip_cart_step']                   = $settings_manager->get_setting( 'skip_cart_step' ) === 'yes';
+		$editor_settings['auto_select_free_shipping_method'] = $settings_manager->get_setting( 'auto_select_free_shipping_method' ) === 'yes';
 
 		// Addresses.
 		$editor_settings['use_fullname_field']               = $settings_manager->get_setting( 'use_fullname_field' ) === 'yes';
@@ -224,6 +221,48 @@ class CheckoutEditor extends PageAbstract {
 		$editor_settings['hide_optional_address_fields_behind_link']       = $settings_manager->get_setting( 'hide_optional_address_fields_behind_link' ) === 'yes';
 		$editor_settings['force_different_billing_address']                = $settings_manager->get_setting( 'force_different_billing_address' ) === 'yes';
 		$editor_settings['enabled_billing_address_fields']                 = $settings_manager->get_setting( 'enabled_billing_address_fields' );
+		$editor_settings['hide_billing_address_for_free_orders']           = $settings_manager->get_setting( 'hide_billing_address_for_free_orders' ) === 'yes';
+		$editor_settings['disable_domain_autocomplete']                    = $settings_manager->get_setting( 'disable_domain_autocomplete' ) === 'yes';
+		$editor_settings['enable_international_phone_field']               = $settings_manager->get_setting( 'enable_international_phone_field' ) === 'yes';
+		$editor_settings['international_phone_field_standard']             = $settings_manager->get_setting( 'international_phone_field_standard' );
+		$editor_settings['enable_address_autocomplete']                    = $settings_manager->get_setting( 'enable_address_autocomplete' ) === 'yes';
+		$editor_settings['enable_fetchify_address_autocomplete']           = $settings_manager->get_setting( 'enable_fetchify_address_autocomplete' ) === 'yes';
+		$editor_settings['enable_smartystreets_integration']               = $settings_manager->get_setting( 'enable_smartystreets_integration' ) === 'yes';
+
+		// Customer Accounts.
+		$editor_settings['disable_auto_open_login_modal'] = $settings_manager->get_setting( 'disable_auto_open_login_modal' ) === 'yes';
+		$editor_settings['registration_style']            = $settings_manager->get_setting( 'registration_style' );
+		$editor_settings['user_matching']                 = $settings_manager->get_setting( 'user_matching' );
+
+		// Local Pickup. Saved methods that no longer exist are dropped, as the old page did.
+		$pickup_shipping_methods = self::get_pickup_shipping_methods();
+		$pickup_methods          = (array) $settings_manager->get_setting( 'pickup_methods' );
+
+		$editor_settings['enable_pickup']             = $settings_manager->get_setting( 'enable_pickup' ) === 'yes';
+		$editor_settings['enable_pickup_ship_option'] = $settings_manager->get_setting( 'enable_pickup_ship_option' ) === 'yes';
+		$editor_settings['pickup_ship_option_label']  = $settings_manager->get_setting( 'pickup_ship_option_label' );
+		$editor_settings['pickup_option_label']       = $settings_manager->get_setting( 'pickup_option_label' );
+		$editor_settings['enable_pickup_method_step'] = $settings_manager->get_setting( 'enable_pickup_method_step' ) === 'yes';
+		$editor_settings['hide_pickup_methods']       = $settings_manager->get_setting( 'hide_pickup_methods' ) === 'yes';
+		$editor_settings['pickup_methods']            = array_values( array_intersect( $pickup_methods, array_keys( $pickup_shipping_methods ) ) );
+		$editor_settings['_cfw_pickup_locations']     = PickupLocationsEditorAPI::get_locations();
+
+		$editor_settings['pickup_shipping_method_other_label']        = $settings_manager->get_setting( 'pickup_shipping_method_other_label' );
+		$editor_settings['enable_pickup_shipping_method_other_regex'] = $settings_manager->get_setting( 'enable_pickup_shipping_method_other_regex' ) === 'yes';
+
+		// Mobile.
+		$editor_settings['enable_mobile_cart_summary'] = $settings_manager->get_setting( 'enable_mobile_cart_summary' ) === 'yes';
+		$editor_settings['enable_mobile_totals']       = $settings_manager->get_setting( 'enable_mobile_totals' ) === 'yes';
+		$editor_settings['show_mobile_coupon_field']   = $settings_manager->get_setting( 'show_mobile_coupon_field' ) === 'yes';
+		$editor_settings['show_logos_mobile']          = $settings_manager->get_setting( 'show_logos_mobile' ) === 'yes';
+		$editor_settings['cart_summary_mobile_label']  = $settings_manager->get_setting( 'cart_summary_mobile_label' );
+
+		// Thank You and Order Pay.
+		$editor_settings['enable_thank_you_page']        = $settings_manager->get_setting( 'enable_thank_you_page' ) === 'yes';
+		$editor_settings['enable_map_embed']             = $settings_manager->get_setting( 'enable_map_embed' ) === 'yes';
+		$editor_settings['override_view_order_template'] = $settings_manager->get_setting( 'override_view_order_template' ) === 'yes';
+		$editor_settings['thank_you_order_statuses']     = cfw_get_setting( 'thank_you_order_statuses', null, [] );
+		$editor_settings['enable_order_pay']             = $settings_manager->get_setting( 'enable_order_pay' ) === 'yes';
 
 		// Cart Summary.
 		$editor_settings['enable_coupon_code_link'] = $settings_manager->get_setting( 'enable_coupon_code_link' ) === 'yes';
@@ -233,8 +272,9 @@ class CheckoutEditor extends PageAbstract {
 		$editor_settings['cart_edit_empty_cart_redirect']              = $settings_manager->get_setting( 'cart_edit_empty_cart_redirect' );
 		$editor_settings['enable_sticky_cart_summary']                 = $settings_manager->get_setting( 'enable_sticky_cart_summary' ) === 'yes';
 		$editor_settings['show_cart_item_discount']                    = $settings_manager->get_setting( 'show_cart_item_discount' ) === 'yes';
-		$editor_settings['cart_item_link']         = $settings_manager->get_setting( 'cart_item_link' );
-		$editor_settings['cart_item_data_display'] = $settings_manager->get_setting( 'cart_item_data_display' );
+		$editor_settings['cart_item_link']                   = $settings_manager->get_setting( 'cart_item_link' );
+		$editor_settings['cart_item_data_display']           = $settings_manager->get_setting( 'cart_item_data_display' );
+		$editor_settings['cart_item_link_target_new_window'] = $settings_manager->get_setting( 'cart_item_link_target_new_window' ) === 'yes';
 
 		// Order Bumps.
 		$editor_settings['enable_order_bumps']       = $settings_manager->get_setting( 'enable_order_bumps' ) === 'yes';
@@ -261,16 +301,17 @@ class CheckoutEditor extends PageAbstract {
 		$editor_settings['enable_order_notes'] = $settings_manager->get_setting( 'enable_order_notes' ) === 'yes';
 		$editor_settings[ $settings_manager->add_suffix( 'footer_text', [ $template_slug ] ) ] = $settings_manager->get_setting( 'footer_text', [ $template_slug ] );
 		$editor_settings['footer_text_editor_mode'] = $settings_manager->get_setting( 'footer_text_editor_mode' );
+		$editor_settings['store_policies']          = self::get_editor_store_policies();
 
 		// Go Live (activation toggle, same setting as CheckoutWC > Dashboard).
 		$editor_settings['enable'] = $settings_manager->get_setting( 'enable' ) === 'yes';
 
 		// Express Checkout (same as CheckoutWC > Express Checkout page).
-		$editor_settings['disable_express_checkout']              = $settings_manager->get_setting( 'disable_express_checkout' ) === 'yes';
+		$editor_settings['disable_express_checkout'] = $settings_manager->get_setting( 'disable_express_checkout' ) === 'yes';
 		$editor_settings['allow_express_without_required_custom_fields'] = $settings_manager->get_setting( 'allow_express_without_required_custom_fields' ) === 'yes';
 
 		// Color defaults for reset/preview.
-		$all_color_defaults      = Appearance::get_theme_color_settings_defaults( $template_slug );
+		$all_color_defaults      = DesignSettings::get_theme_color_settings_defaults( $template_slug );
 		$color_settings_defaults = [];
 		foreach ( $color_section_ids as $section_id ) {
 			if ( isset( $raw_color_settings[ $section_id ]['settings'] ) ) {
@@ -284,8 +325,8 @@ class CheckoutEditor extends PageAbstract {
 
 		// Always seed the preview transient on page load so the preview iframe never starts
 		// from a stale transient left behind by a previous editing session. Slot assignments
-		// are written in every case; non-active templates additionally inject their
-		// template-specific color/font defaults (before FormObserver fires).
+		// are written in every case; a template whose saved colors are Lite's fallback colors
+		// additionally injects its own color defaults (before FormObserver fires).
 		SlotManager::instance()->maybe_migrate();
 		$slot_manager_early = SlotManager::instance();
 
@@ -295,7 +336,7 @@ class CheckoutEditor extends PageAbstract {
 			CustomFieldManager::FIELDS_OPTION => CustomFieldManager::instance()->get_definitions(),
 		];
 
-		if ( ! $is_active_template ) {
+		if ( ! $load_saved_colors ) {
 			foreach ( $color_section_ids as $section_id ) {
 				if ( isset( $raw_color_settings[ $section_id ]['settings'] ) ) {
 					foreach ( array_keys( $raw_color_settings[ $section_id ]['settings'] ) as $key ) {
@@ -303,22 +344,12 @@ class CheckoutEditor extends PageAbstract {
 					}
 				}
 			}
-			$preview_transient[ $settings_manager->add_suffix( 'body_font', [ $template_slug ] ) ]    = $template_defaults['body_font'] ?? '';
-			$preview_transient[ $settings_manager->add_suffix( 'heading_font', [ $template_slug ] ) ] = $template_defaults['heading_font'] ?? '';
 		}
 
 		set_transient( '_cfw_editor_preview_' . get_current_user_id(), $preview_transient, 30 * MINUTE_IN_SECONDS );
 
-		$appearance_instance = new Appearance();
-
 		// Determine where the Close button should send the user.
-		$default_close_url = add_query_arg(
-			[
-				'page'    => 'cfw-settings-checkout',
-				'subpage' => 'checkout',
-			],
-			admin_url( 'admin.php' )
-		);
+		$default_close_url = add_query_arg( 'page', self::$parent_slug, admin_url( 'admin.php' ) );
 
 		$editor_base_url = add_query_arg(
 			[
@@ -341,7 +372,7 @@ class CheckoutEditor extends PageAbstract {
 				// First load from another admin page: use that as the return URL.
 				$close_url = $referer;
 			} else {
-				// Direct access or referer is the editor itself: fall back to Checkout settings.
+				// Direct access or referer is the editor itself: fall back to the Dashboard.
 				$close_url = $default_close_url;
 			}
 		}
@@ -400,9 +431,9 @@ class CheckoutEditor extends PageAbstract {
 				'editor_settings' => [
 					'settings' => $editor_settings,
 					'params'   => [
-						'font_options'              => $appearance_instance->get_font_settings(),
+						'font_options'              => DesignSettings::get_font_settings(),
 						'template_path'             => $template_slug,
-						'color_settings'            => Appearance::get_theme_color_settings( $template_slug ),
+						'color_settings'            => DesignSettings::get_theme_color_settings( $template_slug ),
 						'color_settings_defaults'   => $color_settings_defaults,
 						'logo_preview_url'          => wp_get_attachment_url( $settings_manager->get_setting( 'logo_attachment_id', [ $template_slug ] ) ),
 						'countries'                => $countries,
@@ -419,8 +450,26 @@ class CheckoutEditor extends PageAbstract {
 						'prices_include_tax'        => wc_prices_include_tax(),
 						'currency_symbol'           => html_entity_decode( get_woocommerce_currency_symbol() ),
 						'price_decimals'            => wc_get_price_decimals(),
+						/**
+						 * Filter detected gateways
+						 *
+						 * @since 9.0.0
+						 * @param array $gateways
+						 */
 						'express_checkout_gateways' => apply_filters( 'cfw_detected_gateways', [] ),
 						'requires_license'          => defined( 'CFW_PREMIUM_PLAN_IDS' ),
+						'reviewbird_available'      => Reviewbird::instance()->is_available(),
+						'order_statuses'            => wc_get_order_statuses(),
+						'pickup_shipping_methods'   => $pickup_shipping_methods,
+						// The Lite build has no LocalPickup class.
+						'pickup_times'              => class_exists( LocalPickup::class ) ? LocalPickup::get_pickup_times() : [],
+						'integrations_url'          => add_query_arg( 'page', self::$parent_slug . '-integrations', admin_url( 'admin.php' ) ),
+						// Which address and map services have their keys, so a switch without one can say where to add it.
+						'service_keys'              => [
+							'google'   => ! empty( $settings_manager->get_setting( 'google_places_api_key' ) ),
+							'fetchify' => ! empty( $settings_manager->get_setting( 'fetchify_access_token' ) ),
+							'smarty'   => ! empty( $settings_manager->get_setting( 'smartystreets_auth_id' ) ) && ! empty( $settings_manager->get_setting( 'smartystreets_auth_token' ) ),
+						],
 					],
 				],
 				'slots_data'           => [
@@ -497,12 +546,88 @@ class CheckoutEditor extends PageAbstract {
 	}
 
 	/**
+	 * Returns every shipping method in every zone, plus Other, for choosing which ones are pickup.
+	 *
+	 * @since 11.6.0
+	 *
+	 * @return array<string, string> Labels keyed by rate ID.
+	 */
+	private static function get_pickup_shipping_methods(): array {
+		$zones   = array_map(
+			function ( $raw_zone ) {
+				return new \WC_Shipping_Zone( $raw_zone );
+			},
+			\WC_Data_Store::load( 'shipping-zone' )->get_zones()
+		);
+		$zones[] = new \WC_Shipping_Zone( 0 ); // Locations not covered by other zones.
+		$methods = [];
+
+		foreach ( $zones as $zone ) {
+			foreach ( $zone->get_shipping_methods() as $method ) {
+				$methods[ $method->get_rate_id() ] = $zone->get_zone_name() . ': ' . $method->get_title();
+			}
+		}
+
+		$methods['other'] = __( 'Other', 'checkout-wc' );
+
+		return $methods;
+	}
+
+	/**
+	 * Determines whether a template's saved colors are only the standard fallback colors.
+	 *
+	 * Lite wrote those for templates whose defaults.php it didn't have, and add_option() then kept them after an
+	 * upgrade, so the editor shows the template's own defaults instead. Colors a merchant changed are kept.
+	 *
+	 * @since 11.6.0
+	 *
+	 * @param Template $template The template.
+	 * @return bool
+	 */
+	private static function has_fallback_colors( Template $template ): bool {
+		$settings_manager = SettingsManager::instance();
+
+		foreach ( $template->get_standard_default_settings() as $key => $fallback ) {
+			$saved = $settings_manager->get_setting( $key, [ $template->get_slug() ] );
+
+			if ( false !== $saved && $saved !== $fallback ) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Returns the store policies, each with a stable ID for the editor's drag and drop list.
+	 *
+	 * @since 11.6.0
+	 *
+	 * @return array<int, array<string, mixed>>
+	 */
+	public static function get_editor_store_policies(): array {
+		$policies = [];
+
+		foreach ( (array) cfw_get_setting( 'store_policies', null, [] ) as $policy ) {
+			// Some stores have stray `false` entries, and older ones saved policies as objects.
+			if ( ! $policy ) {
+				continue;
+			}
+
+			$policy       = (array) $policy;
+			$policy['id'] = 'policy-' . count( $policies );
+			$policies[]   = $policy;
+		}
+
+		return $policies;
+	}
+
+	/**
 	 * Returns the trust badges for the editor's form state.
 	 *
 	 * The editor edits badges through the same settings save as every other setting, so this array
-	 * is posted straight back to `_cfw_trust_badges`. The settings page's transient `slot` key is
-	 * dropped on the way in: the editor places badges through the slot registry, and leaving the key
-	 * on would have SlotManager::reconcile_trust_badge_slots() rewrite those same assignments.
+	 * is posted straight back to `_cfw_trust_badges`. Badges may still carry a `slot` key from the
+	 * retired Trust Badges page. It's dropped here, because slots now come only from the slot registry.
 	 *
 	 * @since 11.4.0
 	 *

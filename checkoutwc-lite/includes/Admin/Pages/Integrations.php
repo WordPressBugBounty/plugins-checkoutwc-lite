@@ -18,16 +18,6 @@ class Integrations extends PageAbstract {
 		parent::__construct( __( 'Integrations', 'checkout-wc' ), 'cfw_manage_integrations', 'integrations' );
 	}
 
-	public function init() {
-		$integrations = cfw_apply_filters( 'cfw_admin_integrations_checkbox_fields', [] );
-
-		if ( ! defined( 'CFW_PREMIUM_PLAN_IDS' ) && count( $integrations ) === 0 ) {
-			return;
-		}
-
-		parent::init();
-	}
-
 	public function output() {
 		?>
 		<div id="cfw-admin-pages-integrations"></div>
@@ -54,6 +44,9 @@ class Integrations extends PageAbstract {
 						: SettingsManager::instance()->get_setting( 'google_places_api_version' ),
 
 					// Turnstile settings
+					'fetchify_access_token'                => SettingsManager::instance()->get_setting( 'fetchify_access_token' ),
+					'smartystreets_auth_id'                => SettingsManager::instance()->get_setting( 'smartystreets_auth_id' ),
+					'smartystreets_auth_token'             => SettingsManager::instance()->get_setting( 'smartystreets_auth_token' ),
 					'turnstile_enabled'                    => SettingsManager::instance()->get_setting( 'turnstile_enabled' ) === 'yes',
 					'turnstile_site_key'                   => SettingsManager::instance()->get_setting( 'turnstile_site_key' ),
 					'turnstile_secret_key'                 => SettingsManager::instance()->get_setting( 'turnstile_secret_key' ),
@@ -89,13 +82,13 @@ class Integrations extends PageAbstract {
 						'enabled'          => SettingsManager::instance()->get_setting( 'enable_address_autocomplete' ) === 'yes',
 						'separate_fields'  => SettingsManager::instance()->get_setting( 'enable_discreet_address_1_fields' ) === 'yes',
 						'fetchify_enabled' => SettingsManager::instance()->get_setting( 'enable_fetchify_address_autocomplete' ) === 'yes',
-						'settings_url'     => add_query_arg( [ 'subpage' => 'checkout' ], AdminPagesRegistry::get( 'woocommerce_pages' )->get_url() ),
+						'settings_url'     => admin_url( 'admin.php?page=cfw-settings-checkout-editor&section=addresses' ),
 					],
 					'map_embed'    => [
 						'enabled'           => SettingsManager::instance()->get_setting( 'enable_map_embed' ) === 'yes',
 						// The map setting is only offered once the thank you page template is on, so without that there is nothing for a merchant to switch on.
 						'thank_you_enabled' => SettingsManager::instance()->get_setting( 'enable_thank_you_page' ) === 'yes',
-						'settings_url'      => add_query_arg( [ 'subpage' => 'thankyou' ], AdminPagesRegistry::get( 'woocommerce_pages' )->get_url() ),
+						'settings_url'      => admin_url( 'admin.php?page=cfw-settings-checkout-editor&section=thank_you' ),
 					],
 				],
 			]

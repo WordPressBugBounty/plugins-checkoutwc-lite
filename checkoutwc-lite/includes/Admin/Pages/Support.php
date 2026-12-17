@@ -41,6 +41,8 @@ class Support extends PageAbstract {
 	 */
 	public function init() {
 		add_action( 'admin_page_access_denied', [ $this, 'maybe_redirect' ] );
+		// WordPress 7.2+ ends an unregistered admin page as not found, before access denied.
+		add_action( 'wp_admin_page_not_found', [ $this, 'maybe_redirect' ] );
 	}
 
 	/**

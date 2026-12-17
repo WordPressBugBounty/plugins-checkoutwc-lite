@@ -2,6 +2,7 @@
 
 namespace Objectiv\Plugins\Checkout\API;
 
+use Objectiv\Plugins\Checkout\EditorPreviewSettingsOverride;
 use WP_REST_Server;
 
 class PreviewSettingsAPI {
@@ -28,9 +29,25 @@ class PreviewSettingsAPI {
 		);
 	}
 
+	/**
+	 * Stores the editor's preview settings, dropping keys that may not be previewed.
+	 *
+	 * @since 11.6.0
+	 *
+	 * @param \WP_REST_Request $request
+	 * @return \WP_REST_Response|\WP_Error
+	 */
 	public function store_preview_settings( \WP_REST_Request $request ) {
 		$user_id  = get_current_user_id();
 		$settings = $request->get_json_params();
+
+		if ( is_array( $settings ) ) {
+			$settings = array_filter(
+				$settings,
+				static fn( $key ) => EditorPreviewSettingsOverride::is_previewable_key( (string) $key ),
+				ARRAY_FILTER_USE_KEY
+			);
+		}
 
 		set_transient( '_cfw_editor_preview_' . $user_id, $settings, 30 * MINUTE_IN_SECONDS );
 

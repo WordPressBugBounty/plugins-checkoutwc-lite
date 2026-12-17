@@ -244,6 +244,21 @@ class CustomFields {
 				continue;
 			}
 
+			// A select or radio value must be one of the configured options; the markup only offers those,
+			// so anything else was edited or crafted.
+			if ( in_array( $field->get_type(), [ 'select', 'radio' ], true ) && ! $field->is_valid_option( $value ) ) {
+				$errors->add(
+					'custom-field-invalid-option',
+					sprintf(
+						/* translators: %s: field label */
+						esc_html__( '%s is not a valid option.', 'checkout-wc' ),
+						'<strong>' . esc_html( $field->get_label() ) . '</strong>'
+					)
+				);
+
+				continue;
+			}
+
 			$max_length = $field->get_max_length();
 
 			// The maxlength attribute already stops this in the browser, so an over-long value means

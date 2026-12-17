@@ -60,6 +60,11 @@ class Install {
 			// Google Cloud projects created after March 1st, 2025 can only enable Places API (New),
 			// so fresh installations default to it. Existing installations default to legacy below.
 			SettingsManager::instance()->add_setting( 'google_places_api_version', 'new' );
+
+			// Lite starts live: a host can install it without anyone visiting the Dashboard to turn it on. The paid build waits for Go Live.
+			if ( ! defined( 'CFW_PREMIUM_PLAN_IDS' ) ) {
+				SettingsManager::instance()->add_setting( 'enable', 'yes' );
+			}
 		}
 
 		SettingsManager::instance()->add_setting( 'enable', 'no' );
@@ -127,7 +132,6 @@ class Install {
 		SettingsManager::instance()->add_setting( 'skip_cart_step', 'no' );
 		SettingsManager::instance()->add_setting( 'smartystreets_auth_id', '' );
 		SettingsManager::instance()->add_setting( 'smartystreets_auth_token', '' );
-		SettingsManager::instance()->add_setting( 'hide_admin_bar_button', 'no' );
 		SettingsManager::instance()->add_setting( 'highlighted_countries', [] );
 		SettingsManager::instance()->add_setting( 'international_phone_field_standard', 'raw' );
 		SettingsManager::instance()->add_setting( 'enable_beta_version_updates', 'no' );

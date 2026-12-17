@@ -3,19 +3,19 @@ Contributors: kestrelwp, clifgriffin
 Donate link: https://www.checkoutwc.com
 Tags: woocommerce checkout, checkout field editor, checkout fields, express checkout, checkout
 Requires at least: 5.2
-Tested up to: 7.1.5
-Stable tag: 11.5.2
+Tested up to: 7.2
+Stable tag: 11.6.0
 Requires PHP: 7.4
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
-Shopify-style WooCommerce checkout with a free checkout field editor, Apple Pay, Google Pay and PayPal express payments, and address autocomplete.
+Shopify-style WooCommerce checkout with free Apple Pay, Google Pay and PayPal express payments and custom checkout fields.
 
 == Description ==
 
 <strong>CheckoutWC Lite replaces the default WooCommerce checkout page with a fast, Shopify-style checkout</strong> that customers report <strong>boosts conversions 20-35%</strong>.
 
-Free express payments (<strong>Apple Pay, Google Pay, and PayPal</strong>), a checkout field editor and smart address autocomplete are built in - no page builders, no funnel hacks, no monthly SaaS fees.
+Free express payments (<strong>Apple Pay, Google Pay, and PayPal</strong>) and a checkout field editor are built in - no page builders, no funnel hacks, no monthly SaaS fees.
 
 Free forever. No credit card, no page builder, no monthly SaaS fee - set up your optimized checkout in minutes.
 
@@ -33,9 +33,9 @@ Replace WooCommerce's one-page wall of fields with a clean multi-step flow: cont
 
 Apple Pay, Google Pay, and PayPal let customers skip the form entirely and pay with one tap. Express checkout is one of the fastest ways to lift revenue without changing your products or traffic - and it's free in CheckoutWC Lite.
 
-<strong>Fewer form errors, faster entry</strong>
+<strong>Fewer form errors</strong>
 
-ZIP/postal autocomplete fills in city and state automatically, and inline validation catches mistakes before they cause failed orders. Less typing, fewer errors, more completed checkouts.
+Inline validation catches mistakes before they cause failed orders. Fewer errors, more completed checkouts.
 
 <strong>Works with your theme and gateway</strong>
 
@@ -61,7 +61,6 @@ CheckoutWC takes over the checkout without a page builder, so it fits your exist
 
 - <strong>Shopify-style multi-step checkout</strong> that replaces the default WooCommerce checkout page
 - <strong>Express checkout</strong>: Apple Pay, Google Pay, and PayPal with supported gateways
-- <strong>Address autocomplete</strong>: ZIP/postal code fills city and state automatically
 - <strong>Smart inline validation</strong> that catches errors before they cost you the order
 - <strong>Mobile-first design</strong> that's 100% responsive on phones, tablets, and desktops
 - <strong>Customizable branding</strong>: set your logo and colors to match your store
@@ -148,7 +147,11 @@ Install CheckoutWC Lite free, add your logo and colors, and give your shoppers a
 
 ### External services
 
-CheckoutWC optionally connects to the Google Fonts API to load web fonts for your checkout template. A request is sent to Google Fonts when you open CheckoutWC → Appearance → Design (to fetch available font options), and on the checkout page only if you have actively selected a Google font. If you do not choose a Google font, no calls are made to Google. This service is provided by Google: <a href="https://policies.google.com/terms">terms of use</a>, <a href="https://policies.google.com/privacy">privacy policy</a>.
+CheckoutWC optionally connects to the Google Fonts API to load web fonts for your checkout template. A request is sent to Google Fonts when you open CheckoutWC → Checkout Editor (to fetch available font options), and on the checkout page only if you have actively selected a Google font. If you do not choose a Google font, no calls are made to Google. This service is provided by Google: <a href="https://policies.google.com/terms">terms of use</a>, <a href="https://policies.google.com/privacy">privacy policy</a>.
+
+When you deactivate CheckoutWC, an optional survey asks why. If you submit it, your reason, admin email, store name, site URL and plugin version are sent to stats.checkoutwc.com, run by Kestrel. Nothing is sent if you skip it. <a href="https://www.checkoutwc.com/terms-of-service/">Terms of use</a>, <a href="https://www.checkoutwc.com/privacy-policy/">privacy policy</a>.
+
+If you click Join Newsletter in the admin notice, your email address and name are sent to connect.kestrelwp.io, run by Kestrel, to add you to the CheckoutWC newsletter. Nothing is sent unless you click it. <a href="https://www.checkoutwc.com/terms-of-service/">Terms of use</a>, <a href="https://www.checkoutwc.com/privacy-policy/">privacy policy</a>.
 
 == Installation ==
 
@@ -162,7 +165,7 @@ CheckoutWC optionally connects to the Google Fonts API to load web fonts for you
 
 = Is CheckoutWC Lite really free? =
 
-Yes. CheckoutWC Lite is free on WordPress.org and includes the Shopify-style multi-step checkout, express payments (Apple Pay, Google Pay, PayPal), ZIP/postal address autocomplete, smart validation, custom text fields, and mobile-first design. Premium templates, side cart, order bumps, abandoned cart recovery, and other advanced tools are available on a paid plan.
+Yes. CheckoutWC Lite is free on WordPress.org and includes the Shopify-style multi-step checkout, express payments (Apple Pay, Google Pay, PayPal), smart validation, custom text fields, and mobile-first design. Premium templates, side cart, order bumps, abandoned cart recovery, and other advanced tools are available on a paid plan.
 
 = How do I add a custom field to the WooCommerce checkout? =
 
@@ -170,7 +173,7 @@ Use the checkout field editor in CheckoutWC Lite, found in CheckoutWC → Checko
 
 = How do I customize the WooCommerce checkout page? =
 
-Install CheckoutWC Lite and it replaces the default WooCommerce checkout page straight away. Set your logo, colors and fonts in CheckoutWC → Appearance, and add or hide fields in CheckoutWC → Checkout Editor. A paid plan adds premium templates, one-page checkout, a side cart and order bumps.
+Install CheckoutWC Lite and it replaces the default WooCommerce checkout page straight away. Set your logo, colors and fonts, and add or hide fields, in CheckoutWC → Checkout Editor. A paid plan adds premium templates, one-page checkout, a side cart and order bumps.
 
 = Does CheckoutWC support one-page checkout? =
 
@@ -208,7 +211,7 @@ Choose a plan at <a href="https://www.checkoutwc.com/pricing/">checkoutwc.com/pr
 
 = How do I enable address autocomplete? =
 
-CheckoutWC Lite includes ZIP/postal code autocomplete that fills city and state automatically - enable it in CheckoutWC settings. For full Google Maps address autocomplete (predictive address search as you type), upgrade to a paid plan and configure your preferred provider in settings.
+Address autocomplete (predictive address search as you type) needs a paid plan. After you upgrade, choose your provider in CheckoutWC settings.
 
 = Can developers customize the checkout? =
 
@@ -238,12 +241,52 @@ Post in the [CheckoutWC Lite support forum](https://wordpress.org/support/plugin
 2. The shipping method step with saved contact and address details.
 3. The payment step with a clear order summary and billing options.
 4. A fast, mobile-first checkout on phones and tablets.
-5. ZIP/postal autocomplete fills in city and state automatically.
+5. A clean, easy-to-scan address form.
 6. Smart inline validation catches errors before the order fails.
 
 == Changelog ==
 
 Free version updates are non-sequential due to the unified development branch we use with the premium versions.
+
+= Version 11.6.0 =
+
+- Feature - Custom CSS is now in the Checkout Editor, with a switch to turn it off for each template
+- Tweak - The Dashboard menu item now shows how many setup steps and suggestions are left
+- Tweak - The Appearance, Pages, Trust Badges and Local Pickup admin pages have been removed. Their settings are now in the Checkout Editor, and old links to them open it. The Express Checkout page stays for now and points to the Checkout Editor, which has the same setting
+- Tweak - Checkout Editor: new Express Checkout, Customer Accounts, Local Pickup, Mobile, and Thank You and Order Pay sections. Express Checkout lists the detected gateways, and pickup locations are added, edited and reordered in Local Pickup
+- Tweak - Lite: the locked Side Cart Editor, Order Bumps, A/B Testing and Cart Recovery menu items are replaced by an Upgrade to Premium link
+- Tweak - The CheckoutWC menu item now sits after WooCommerce's Marketing instead of at the bottom of the admin menu
+- Tweak - Removed the CheckoutWC admin bar menu and the Hide Admin Menu Bar Button setting. The Bypass CheckoutWC Template button still shows on checkout pages
+- Tweak - CheckoutWC screens now show the CheckoutWC version and a link to review CheckoutWC in the admin footer
+- Tweak - Locked features now use the same wording everywhere: Lite is offered Premium, legacy plans are asked to upgrade, and a paid install without a working license is sent to its license instead of an upgrade page
+- Tweak - Checkout Editor: a custom field or badge collection that's hidden from checkout because of your plan or license now says why, and the Slots warning links to the fix
+- Tweak - The CheckoutWC name in the admin header links to the Dashboard
+- Tweak - Clearer Advanced settings section descriptions
+- Tweak - New plugin description on the Plugins screen
+- Tweak - Store policies: the page search reads "Search for page"
+- Tweak - Integrations always shows in the menu, with a note when no theme or plugin integrations apply
+- Tweak - Locked settings and rule types show only the upgrade or license button, without a sentence underneath
+- Tweak - Checkout Editor: the sidebar sections are grouped under Design, Checkout, Content and More, with the checkout settings in the order shoppers see them
+- Tweak - Advanced > Tools: the settings export and import say what's included, the file picker is styled, and importing on another site now copies trust badge and side cart images as well as logos
+- Tweak - CheckoutWC Lite now turns the checkout on when it's first activated, so it works straight away when a host installs it. The Dashboard says when the checkout is live and lists only the setup steps left
+- Fix - Security hardening for admin requests, checkout requests and order data
+- Fix - The checkout login window now checks login-protection plugins, such as captchas, before signing the shopper in, so a rejected login no longer signs them in anyway
+- Fix - Hidden screen-reader text for sale prices no longer shows in the checkout summary and side cart on some themes
+- Fix - Importing settings no longer adds duplicate logos to the media library when the images are already on the site
+- Fix - The CheckoutWC menu icon no longer flashes in colour while the page loads
+- Fix - The checkout's Enable Sale Prices setting now controls the checkout cart summary; the Side Cart setting controls only the side cart
+- Fix - The Vipps MobilePay button at checkout no longer shows inside a coloured box
+- Fix - Checkout Editor: removing every item from the slots now saves, instead of the items coming back on reload
+- Fix - PHP warnings on WooCommerce shipping settings sections added by other plugins
+- Fix - Automatically Select Free Shipping no longer logs an "Undefined array key line_total" warning on add to cart with Phone Orders for WooCommerce by AlgolPlus
+- Fix - Apple Pay no longer hides behind Google Pay in the express checkout area with Payment Plugins Braintree
+- Fix - Splash Popup popups now show on CheckoutWC's checkout, order-pay and thank-you pages
+- Fix - Old CheckoutWC admin page links open the right screen again on WordPress 7.2, instead of a page not found error
+- Dev - Deletes the removed hide_admin_bar_button setting on upgrade
+- Dev - New temporary cfw_restore_legacy_admin_pages filter brings back the removed Appearance, Pages, Trust Badges and Local Pickup admin pages, for add-ons that still use their JavaScript filters and slots. If you need this filter, please tell us why, so we can cover it in the Checkout Editor before these pages are removed in a future release
+- Dev - The removed pages' JavaScript filters and slots, such as CheckoutWC.Admin.Settings.Pages.Checkout and CheckoutWC.Admin.Pages.LocalPickup.Options, now only load when cfw_restore_legacy_admin_pages brings those pages back
+- Dev - Removed PageAbstract::add_admin_bar_menu_node() and PageAbstract::can_show_admin_bar_button(). The cfw_do_admin_bar filter now only controls the Bypass CheckoutWC Template button
+- Dev - Removed PageAbstract::premium_lock_html(), which nothing used
 
 = Version 11.5.2 =
 

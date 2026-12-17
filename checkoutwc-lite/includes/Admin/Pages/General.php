@@ -36,27 +36,30 @@ class General extends PageAbstract {
 		'address_autocomplete' => 'cfw_dashboard_address_autocomplete_card_dismissed',
 	];
 
-	protected $appearance_page;
-
 	/**
 	 * Constructor.
-	 *
-	 * @param Appearance $appearance_page the Appearance page, for the template links
 	 */
-	public function __construct( Appearance $appearance_page ) {
-		$this->appearance_page = $appearance_page;
+	public function __construct() {
 		parent::__construct( __( 'Dashboard', 'checkout-wc' ), 'cfw_manage_general' );
 	}
 
 	public function init() {
 		parent::init();
 
-		add_action( 'admin_bar_menu', [ $this, 'add_parent_node' ], 100 );
+		add_action( 'admin_bar_menu', [ $this, 'add_bypass_node' ], 100 );
 		add_action( 'admin_menu', [ $this, 'setup_main_menu_page' ], $this->priority - 5 );
 	}
 
 	public function setup_menu() {
-		add_submenu_page( self::$parent_slug, $this->title, $this->title, $this->capability, $this->slug, null, $this->priority );
+		$menu_title = $this->title;
+		$count      = current_user_can( $this->capability ) ? $this->get_outstanding_count() : 0;
+
+		// WordPress's count bubble, as on Dashboard › Updates.
+		if ( $count > 0 ) {
+			$menu_title .= sprintf( ' <span class="update-plugins count-%1$d"><span class="update-count">%2$s</span></span>', $count, number_format_i18n( $count ) );
+		}
+
+		add_submenu_page( self::$parent_slug, $this->title, $menu_title, $this->capability, $this->slug, null, $this->priority );
 
 		add_submenu_page(
 			self::$parent_slug,
@@ -68,8 +71,15 @@ class General extends PageAbstract {
 		);
 	}
 
+	/**
+	 * Adds the top-level CheckoutWC menu item.
+	 *
+	 * @return void
+	 */
 	public function setup_main_menu_page() {
-		add_menu_page( 'CheckoutWC', 'CheckoutWC', 'cfw_manage_general', self::$parent_slug, array( $this, 'output_with_wrap' ), 'data:image/svg+xml;base64,' . base64_encode( file_get_contents( CFW_PATH . '/assets/images/cfw.svg' ) ) ); // phpcs:ignore
+		// 58.5 sits after WooCommerce's Marketing (58) and before the separator above Appearance (59).
+		// No icon here: PageController::custom_css() draws it, so WordPress doesn't repaint a coloured SVG after load.
+		add_menu_page( 'CheckoutWC', 'CheckoutWC', 'cfw_manage_general', self::$parent_slug, [ $this, 'output_with_wrap' ], 'none', '58.5' );
 	}
 
 	/**
@@ -158,7 +168,7 @@ class General extends PageAbstract {
 
 		if ( 'lite' === $license_state ) {
 			$steps[] = [
-				'title'       => __( 'Pick a template', 'checkout-wc' ),
+				'title'       => __( 'Pick a Template', 'checkout-wc' ),
 				'description' => __( 'CheckoutWC Lite uses the Default template.', 'checkout-wc' ),
 				'state'       => 'done',
 				'content'     => '',
@@ -166,14 +176,14 @@ class General extends PageAbstract {
 		} else {
 			$descriptions = [
 				'valid'    => __( 'Your license is active on this site.', 'checkout-wc' ),
-				'missing'  => __( 'Enter your license key in the Your plan card.', 'checkout-wc' ),
-				'expired'  => __( 'Your license has expired. Renew it in the Your plan card.', 'checkout-wc' ),
-				'inactive' => __( 'Your license isn\'t activated on this site. Activate it in the Your plan card.', 'checkout-wc' ),
-				'invalid'  => __( 'Your key is missing or invalid. Fix it in the Your plan card.', 'checkout-wc' ),
+				'missing'  => __( 'Enter your license key in the Your Plan card.', 'checkout-wc' ),
+				'expired'  => __( 'Your license has expired. Renew it in the Your Plan card.', 'checkout-wc' ),
+				'inactive' => __( 'Your license isn\'t activated on this site. Activate it in the Your Plan card.', 'checkout-wc' ),
+				'invalid'  => __( 'Your key is missing or invalid. Fix it in the Your Plan card.', 'checkout-wc' ),
 			];
 
 			$steps[] = [
-				'title'       => __( 'Activate your license', 'checkout-wc' ),
+				'title'       => __( 'Activate Your License', 'checkout-wc' ),
 				'description' => $descriptions[ $license_state ] ?? $descriptions['invalid'],
 				'state'       => 'valid' === $license_state ? 'done' : 'error',
 				'content'     => '',
@@ -181,20 +191,50 @@ class General extends PageAbstract {
 		}
 
 		$steps[] = [
-			'title'       => __( 'Customize checkout', 'checkout-wc' ),
+			'title'       => __( 'Customize Checkout', 'checkout-wc' ),
 			'description' => __( 'Use the Checkout Editor for your checkout layout, fields and content.', 'checkout-wc' ),
 			'state'       => 'yes' === get_option( CheckoutEditor::OPENED_OPTION ) ? 'done' : 'todo',
 			'content'     => $this->get_checkout_editor_content(),
 		];
 
-		$steps[] = [
-			'title'       => __( 'Go live', 'checkout-wc' ),
-			'description' => __( 'Turn on CheckoutWC templates for every visitor.', 'checkout-wc' ),
-			'state'       => $this->is_live() ? 'done' : 'todo',
-			'content'     => $this->get_go_live_button(),
-		];
+		// Once live, the steps card shows a status line instead, so no step is ticked after an unfinished one.
+		if ( ! $this->is_live() ) {
+			$steps[] = [
+				'title'       => __( 'Go Live', 'checkout-wc' ),
+				'description' => __( 'Show the CheckoutWC checkout to every shopper.', 'checkout-wc' ),
+				'state'       => 'todo',
+				'content'     => $this->get_go_live_button(),
+			];
+		}
 
 		return $steps;
+	}
+
+	/**
+	 * Returns how many Dashboard items are outstanding: unfinished setup steps, feature cards and the starter order bump card.
+	 *
+	 * @since 11.6.0
+	 *
+	 * @return int
+	 */
+	public function get_outstanding_count(): int {
+		$steps     = $this->get_setup_steps( $this->get_license_state() );
+		$remaining = count( array_filter( $steps, fn( $step ) => 'done' !== $step['state'] ) );
+
+		return $remaining + count( $this->get_feature_cards() ) + ( $this->shows_starter_bump_card() ? 1 : 0 );
+	}
+
+	/**
+	 * Whether the starter order bump card shows for the current user.
+	 *
+	 * @since 11.6.0
+	 *
+	 * @return bool
+	 */
+	protected function shows_starter_bump_card(): bool {
+		$order_bumps = AdminPagesRegistry::get_optional( 'order_bumps' );
+
+		return $order_bumps instanceof OrderBumps && $order_bumps->should_show_starter_bump_card();
 	}
 
 	/**
@@ -211,7 +251,7 @@ class General extends PageAbstract {
 		$all_done      = count( $steps ) === $done;
 
 		if ( $all_done ) {
-			$heading = __( 'Welcome back', 'checkout-wc' );
+			$heading = __( 'Welcome Back', 'checkout-wc' );
 		} else {
 			$heading = $this->is_paid_build() ? __( 'Welcome to CheckoutWC', 'checkout-wc' ) : __( 'Welcome to CheckoutWC Lite', 'checkout-wc' );
 		}
@@ -259,9 +299,19 @@ class General extends PageAbstract {
 	 */
 	private function output_steps( array $steps, int $done ) {
 		?>
-		<div class="bg-white rounded-lg shadow divide-y">
+		<?php $is_live = $this->is_live(); ?>
+		<div class="bg-white rounded-lg shadow divide-y overflow-hidden">
+			<?php if ( $is_live ) : ?>
+				<div id="cfw-dashboard-live-status" class="px-6 py-4 flex gap-3 items-start bg-green-50">
+					<?php $this->output_step_marker( 'done' ); ?>
+					<div class="flex-1">
+						<p class="text-base font-medium text-gray-900"><?php esc_html_e( 'Your Checkout Is Live', 'checkout-wc' ); ?></p>
+						<p class="mt-1 text-sm text-gray-500"><?php esc_html_e( 'Shoppers now check out with CheckoutWC.', 'checkout-wc' ); ?></p>
+					</div>
+				</div>
+			<?php endif; ?>
 			<div class="p-6">
-				<p class="text-lg font-semibold text-gray-900"><?php esc_html_e( 'Get your checkout live', 'checkout-wc' ); ?></p>
+				<p class="text-lg font-semibold text-gray-900"><?php echo esc_html( $is_live ? __( 'Finish Setting Up', 'checkout-wc' ) : __( 'Get Your Checkout Live', 'checkout-wc' ) ); ?></p>
 				<p class="mt-1 text-sm text-gray-500">
 					<?php
 					/* translators: %1$d: number of steps done, %2$d: number of steps */
@@ -304,10 +354,10 @@ class General extends PageAbstract {
 			<?php // Stacks below 768px so the text keeps its width. items-start stops the link stretching to the row height. ?>
 			<div class="flex-1 flex flex-col md:flex-row gap-3 items-start">
 				<div class="flex-1">
-					<p class="text-base font-medium text-gray-900"><?php esc_html_e( 'Your checkout is live', 'checkout-wc' ); ?></p>
-					<p class="mt-1 text-sm text-gray-500"><?php esc_html_e( 'Templates are on for every visitor.', 'checkout-wc' ); ?></p>
+					<p class="text-base font-medium text-gray-900"><?php esc_html_e( 'Your Checkout Is Live', 'checkout-wc' ); ?></p>
+					<p class="mt-1 text-sm text-gray-500"><?php esc_html_e( 'Shoppers now check out with CheckoutWC.', 'checkout-wc' ); ?></p>
 				</div>
-				<a class="whitespace-nowrap text-sm leading-6 text-blue-600 underline" href="<?php echo esc_url( admin_url( 'admin.php?page=cfw-settings-checkout-editor' ) ); ?>"><?php esc_html_e( 'Open Checkout Editor', 'checkout-wc' ); ?></a>
+				<a class="whitespace-nowrap text-sm leading-6 text-blue-600 no-underline hover:underline" href="<?php echo esc_url( admin_url( 'admin.php?page=cfw-settings-checkout-editor' ) ); ?>"><?php esc_html_e( 'Open Checkout Editor', 'checkout-wc' ); ?></a>
 			</div>
 		</div>
 		<?php
@@ -445,11 +495,11 @@ class General extends PageAbstract {
 
 		$integrations = admin_url( 'admin.php?page=cfw-settings-integrations' );
 
-		// Autocomplete needs a key (Integrations) and its switch (Pages › Checkout): send the user to the missing step.
+		// Autocomplete needs a key (Integrations) and its switch (the Checkout Editor's Addresses section): send the user to the missing step.
 		$has_google_key      = '' !== $this->get_setting_string( 'google_places_api_key' );
-		$autocomplete_button = $has_google_key ? __( 'Turn on Google autocomplete', 'checkout-wc' ) : __( 'Set up Google autocomplete', 'checkout-wc' );
+		$autocomplete_button = $has_google_key ? __( 'Turn On Google Autocomplete', 'checkout-wc' ) : __( 'Set Up Google Autocomplete', 'checkout-wc' );
 		$autocomplete_url    = $has_google_key
-			? add_query_arg( [ 'subpage' => 'checkout' ], AdminPagesRegistry::get( 'woocommerce_pages' )->get_url() ) . '#address-completion-and-validation_content'
+			? admin_url( 'admin.php?page=cfw-settings-checkout-editor&section=addresses' )
 			: $integrations . '#google-api_content';
 
 		$content = [
@@ -457,16 +507,16 @@ class General extends PageAbstract {
 				// Shield: bot protection.
 				'icon'        => '<path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75m-3-7.036A11.959 11.959 0 0 1 3.598 6 11.99 11.99 0 0 0 3 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285Z" />',
 				'badge_class' => 'bg-orange-100 text-orange-600',
-				'title'       => __( 'Stop bot orders', 'checkout-wc' ),
+				'title'       => __( 'Stop Bot Orders', 'checkout-wc' ),
 				'text'        => __( 'Cloudflare Turnstile blocks spam and card-testing orders without a CAPTCHA. It\'s free and takes a few minutes to set up.', 'checkout-wc' ),
-				'button'      => __( 'Set up Turnstile', 'checkout-wc' ),
+				'button'      => __( 'Set Up Turnstile', 'checkout-wc' ),
 				'url'         => $integrations . '#cloudflare-turnstile_content',
 			],
 			'address_autocomplete' => [
 				// Map pin: addresses.
 				'icon'        => '<path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" /><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z" />',
 				'badge_class' => 'bg-green-100 text-green-700',
-				'title'       => __( 'Faster address entry', 'checkout-wc' ),
+				'title'       => __( 'Faster Address Entry', 'checkout-wc' ),
 				'text'        => __( 'Address autocomplete suggests addresses from Google as shoppers type, so checkout is quicker and has fewer typos.', 'checkout-wc' ),
 				'button'      => $autocomplete_button,
 				'url'         => $autocomplete_url,
@@ -487,7 +537,7 @@ class General extends PageAbstract {
 				<p class="text-base mb-4"><?php echo esc_html( $item['text'] ); ?></p>
 				<div class="flex flex-col md:flex-row flex-wrap gap-3">
 					<a href="<?php echo esc_url( $item['url'] ); ?>" class="cfw-dashboard-card-setup whitespace-nowrap w-full md:w-auto justify-center inline-flex items-center px-4 py-2 border border-gray-300 text-base font-medium rounded-md shadow-sm text-gray-700 bg-white hover:bg-gray-50"><?php echo esc_html( $item['button'] ); ?></a>
-					<button type="button" class="cfw-dashboard-card-dismiss whitespace-nowrap cursor-pointer text-base text-gray-500 underline"><?php esc_html_e( 'Dismiss', 'checkout-wc' ); ?></button>
+					<button type="button" class="cfw-dashboard-card-dismiss whitespace-nowrap cursor-pointer text-base text-gray-500 hover:underline"><?php esc_html_e( 'Dismiss', 'checkout-wc' ); ?></button>
 				</div>
 			</div>
 			<?php
@@ -559,20 +609,20 @@ JS
 		$is_error = 'valid' !== $license_state;
 		$badges   = [
 			'valid'    => [ __( 'Active', 'checkout-wc' ), 'bg-green-100 text-green-800' ],
-			'missing'  => [ __( 'No key', 'checkout-wc' ), 'bg-red-100 text-red-800' ],
+			'missing'  => [ __( 'No Key', 'checkout-wc' ), 'bg-red-100 text-red-800' ],
 			'expired'  => [ __( 'Expired', 'checkout-wc' ), 'bg-red-100 text-red-800' ],
-			'inactive' => [ __( 'Not activated', 'checkout-wc' ), 'bg-red-100 text-red-800' ],
-			'invalid'  => [ __( 'Invalid key', 'checkout-wc' ), 'bg-red-100 text-red-800' ],
+			'inactive' => [ __( 'Not Activated', 'checkout-wc' ), 'bg-red-100 text-red-800' ],
+			'invalid'  => [ __( 'Invalid Key', 'checkout-wc' ), 'bg-red-100 text-red-800' ],
 		];
 		$badge    = $badges[ $license_state ] ?? $badges['invalid'];
-		$plan     = 'valid' === $license_state ? UpdatesManager::instance()->get_plan_name() : __( 'No active license', 'checkout-wc' );
+		$plan     = 'valid' === $license_state ? UpdatesManager::instance()->get_plan_name() : __( 'No Active License', 'checkout-wc' );
 
 		ob_start();
 		UpdatesManager::instance()->admin_page_fields();
 		$license_fields = (string) ob_get_clean();
 		?>
 		<div id="license" style="scroll-margin-top: 7rem;" class="bg-white rounded-lg shadow p-6 <?php echo $is_error ? 'border-2 border-red-500' : ''; ?>">
-			<p class="text-xs font-semibold uppercase tracking-wide text-gray-400"><?php esc_html_e( 'Your plan', 'checkout-wc' ); ?></p>
+			<p class="text-xs font-semibold uppercase tracking-wide text-gray-400"><?php esc_html_e( 'Your Plan', 'checkout-wc' ); ?></p>
 			<div class="mt-1 flex items-center gap-2">
 				<span class="text-base font-medium text-gray-900"><?php echo esc_html( $plan ); ?></span>
 				<span class="rounded-full px-2 py-0.5 text-xs font-medium <?php echo esc_attr( $badge[1] ); ?>"><?php echo esc_html( $badge[0] ); ?></span>
@@ -581,19 +631,19 @@ JS
 				<p class="mt-1 text-sm text-gray-500"><?php esc_html_e( 'Premium features are off.', 'checkout-wc' ); ?></p>
 			<?php endif; ?>
 			<details class="mt-3" <?php echo $is_error ? 'open' : ''; ?>>
-				<summary class="text-sm text-blue-600 underline cursor-pointer"><?php esc_html_e( 'Manage license', 'checkout-wc' ); ?></summary>
+				<summary class="text-sm text-blue-600 no-underline hover:underline cursor-pointer"><?php esc_html_e( 'Manage License', 'checkout-wc' ); ?></summary>
 				<?php $this->output_form_open( 'cfw_license_form' ); ?>
 				<?php // The settings handler only fires the license save when the form carries a settings field. ?>
 				<input type="hidden" name="<?php echo esc_attr( SettingsManager::instance()->prefix . '_setting' ); ?>" value="" />
 				<div id="cfw-license-form" class="mt-3"><?php echo $license_fields; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by UpdatesManager. ?></div>
 				<?php // Not named "submit": that path returns early on an empty settings field, before the license save runs. ?>
-				<button type="submit" name="cfw_save_license" value="1" class="mt-3 whitespace-nowrap cursor-pointer inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-blue-600 hover:bg-blue-500"><?php esc_html_e( 'Save license', 'checkout-wc' ); ?></button>
+				<button type="submit" name="cfw_save_license" value="1" class="mt-3 whitespace-nowrap cursor-pointer inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-blue-600 hover:bg-blue-500"><?php esc_html_e( 'Save License', 'checkout-wc' ); ?></button>
 				<?php $this->output_form_close( false ); ?>
 			</details>
 			<?php if ( in_array( $license_state, [ 'missing', 'invalid', 'expired' ], true ) ) : ?>
 				<p class="mt-3">
 					<a href="<?php echo esc_url( $this->get_license_purchase_url( $license_state ) ); ?>" target="_blank" class="inline-flex items-center px-3 py-2 border border-gray-300 shadow-sm text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50">
-						<?php 'expired' === $license_state ? esc_html_e( 'Renew your license', 'checkout-wc' ) : esc_html_e( 'Buy a license', 'checkout-wc' ); ?>
+						<?php 'expired' === $license_state ? esc_html_e( 'Renew Your License', 'checkout-wc' ) : esc_html_e( 'Buy a License', 'checkout-wc' ); ?>
 					</a>
 				</p>
 			<?php endif; ?>
@@ -610,14 +660,14 @@ JS
 	 */
 	private function output_upgrade_card() {
 		$features = [
-			__( 'Four more templates', 'checkout-wc' ),
-			__( 'Side cart and order bumps', 'checkout-wc' ),
-			__( 'Cart recovery and A/B tests', 'checkout-wc' ),
-			__( 'Direct email support', 'checkout-wc' ),
+			__( 'Four More Templates', 'checkout-wc' ),
+			__( 'Side Cart and Order Bumps', 'checkout-wc' ),
+			__( 'Cart Recovery and A/B Tests', 'checkout-wc' ),
+			__( 'Direct Email Support', 'checkout-wc' ),
 		];
 		?>
 		<div id="license" style="scroll-margin-top: 7rem;" class="bg-white rounded-lg shadow p-6 border-2 border-blue-600">
-			<p class="text-xs font-semibold uppercase tracking-wide text-blue-600"><?php esc_html_e( 'Unlock every feature', 'checkout-wc' ); ?></p>
+			<p class="text-xs font-semibold uppercase tracking-wide text-blue-600"><?php esc_html_e( 'Upgrade to Premium', 'checkout-wc' ); ?></p>
 			<ul class="mt-2 space-y-1 text-sm text-gray-700">
 				<?php foreach ( $features as $feature ) : ?>
 					<li>&#10003; <?php echo esc_html( $feature ); ?></li>
@@ -625,18 +675,18 @@ JS
 			</ul>
 			<p class="mt-4">
 				<a href="<?php echo esc_url( UpgradeUrl::get( 'dashboard-plan-card' ) ); ?>" target="_blank" class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-blue-600 hover:bg-blue-500 hover:text-white">
-					<?php esc_html_e( 'See CheckoutWC plans', 'checkout-wc' ); ?>
+					<?php esc_html_e( 'See Premium Plans', 'checkout-wc' ); ?>
 				</a>
 			</p>
 			<details class="mt-3">
-				<summary class="text-sm text-blue-600 underline cursor-pointer"><?php esc_html_e( 'Already bought a plan?', 'checkout-wc' ); ?></summary>
+				<summary class="text-sm text-blue-600 no-underline hover:underline cursor-pointer"><?php esc_html_e( 'Already Bought a Plan?', 'checkout-wc' ); ?></summary>
 				<ol class="mt-2 list-decimal pl-6 text-sm text-gray-700 space-y-1">
 					<li>
 						<?php
 						echo wp_kses_post(
 							sprintf(
 								/* translators: %s: checkoutwc.com account URL */
-								__( 'Download CheckoutWC from <a class="text-blue-600 underline" target="_blank" href="%s">your account</a>.', 'checkout-wc' ),
+								__( 'Download CheckoutWC from <a class="text-blue-600 no-underline hover:underline" target="_blank" href="%s">your account</a>.', 'checkout-wc' ),
 								esc_url( UpgradeUrl::get( 'dashboard-plan-card-account', self::ACCOUNT_URL ) )
 							)
 						);
@@ -647,7 +697,7 @@ JS
 						echo wp_kses_post(
 							sprintf(
 								/* translators: %s: Add Plugins screen URL */
-								__( 'Upload it under <a class="text-blue-600 underline" href="%s">Plugins &rsaquo; Add New Plugin &rsaquo; Upload Plugin</a> and activate it. This deactivates CheckoutWC Lite, and your settings carry over.', 'checkout-wc' ),
+								__( 'Upload it under <a class="text-blue-600 no-underline hover:underline" href="%s">Plugins &rsaquo; Add New Plugin &rsaquo; Upload Plugin</a> and activate it. This deactivates CheckoutWC Lite, and your settings carry over.', 'checkout-wc' ),
 								esc_url( admin_url( 'plugin-install.php?tab=upload' ) )
 							)
 						);
@@ -673,15 +723,15 @@ JS
 			<p class="text-xs font-semibold uppercase tracking-wide text-gray-400"><?php esc_html_e( 'Support', 'checkout-wc' ); ?></p>
 			<p class="mt-3">
 				<?php if ( $this->is_paid_build() ) : ?>
-					<button type="button" id="checkoutwc-support-button" class="cursor-pointer inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-blue-600 hover:bg-blue-500"><?php esc_html_e( 'Contact support', 'checkout-wc' ); ?></button>
+					<button type="button" id="checkoutwc-support-button" class="cursor-pointer inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-blue-600 hover:bg-blue-500"><?php esc_html_e( 'Contact Support', 'checkout-wc' ); ?></button>
 				<?php else : ?>
-					<a href="<?php echo esc_url( Support::LITE_FORUM_URL ); ?>" target="_blank" class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-blue-600 hover:bg-blue-500 hover:text-white"><?php esc_html_e( 'Get support on our forums at WordPress.org', 'checkout-wc' ); ?></a>
+					<a href="<?php echo esc_url( Support::LITE_FORUM_URL ); ?>" target="_blank" class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-blue-600 hover:bg-blue-500 hover:text-white"><?php esc_html_e( 'Get Support on the WordPress.org Forums', 'checkout-wc' ); ?></a>
 				<?php endif; ?>
 			</p>
 			<ul class="mt-4 space-y-1 text-sm">
-				<li><a class="text-blue-600 underline" target="_blank" href="<?php echo esc_url( self::DOCS_URL ); ?>"><?php esc_html_e( 'Documentation', 'checkout-wc' ); ?></a></li>
-				<li><a class="text-blue-600 underline" target="_blank" href="<?php echo esc_url( self::DOCS_URL . 'getting-started/' ); ?>"><?php esc_html_e( 'Getting Started', 'checkout-wc' ); ?></a></li>
-				<li><a class="text-blue-600 underline" target="_blank" href="<?php echo esc_url( self::DOCS_URL . 'troubleshooting/' ); ?>"><?php esc_html_e( 'Troubleshooting', 'checkout-wc' ); ?></a></li>
+				<li><a class="text-blue-600 no-underline hover:underline" target="_blank" href="<?php echo esc_url( self::DOCS_URL ); ?>"><?php esc_html_e( 'Documentation', 'checkout-wc' ); ?></a></li>
+				<li><a class="text-blue-600 no-underline hover:underline" target="_blank" href="<?php echo esc_url( self::DOCS_URL . 'getting-started/' ); ?>"><?php esc_html_e( 'Getting Started', 'checkout-wc' ); ?></a></li>
+				<li><a class="text-blue-600 no-underline hover:underline" target="_blank" href="<?php echo esc_url( self::DOCS_URL . 'troubleshooting/' ); ?>"><?php esc_html_e( 'Troubleshooting', 'checkout-wc' ); ?></a></li>
 			</ul>
 		</div>
 		<?php
@@ -733,7 +783,7 @@ JS
 							<?php _e( 'Get Started Faster', 'checkout-wc' ); ?>
 						</p>
 						<p class="max-w-xl mt-5 text-2xl text-gray-500">
-							<?php _e( 'Creating Order Bumps has lots of options. Our new Quick Start will help you get started faster.', 'checkout-wc' ); ?>
+							<?php _e( 'Creating order bumps has lots of options. Our new Quick Start will help you get started faster.', 'checkout-wc' ); ?>
 						</p>
 						<p class="mt-5">
 							<a href="<?php echo esc_attr( add_query_arg( [ 'page' => 'cfw-settings-order_bumps' ], admin_url( 'admin.php' ) ) ); ?>" target="_blank" class="inline-flex items-center px-6 py-3 border border-transparent text-lg shadow font-medium rounded-md shadow-sm text-white bg-blue-600 hover:bg-blue-500 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
@@ -771,7 +821,7 @@ JS
 			$is_premium_build = defined( 'CFW_PREMIUM_PLAN_IDS' );
 
 			if ( ! $is_premium_build ) {
-				$step_one_title       = __( 'Step 1: Unlock every feature with a CheckoutWC plan', 'checkout-wc' );
+				$step_one_title       = __( 'Step 1: Upgrade to Premium', 'checkout-wc' );
 				$step_one_description = __( 'Supercharge your WooCommerce store.', 'checkout-wc' );
 			} elseif ( in_array( UpdatesManager::instance()->get_field_value( 'key_status' ), [ 'expired', 'invalid', 'disabled' ], true ) ) {
 				$step_one_title       = __( 'Step 1: Renew Your License', 'checkout-wc' );
@@ -808,11 +858,32 @@ JS
 
 			echo '<div class="max-w-lg">';
 			foreach ( $all_settings as $key => $value ) {
-				echo '<h3 class="text-base font-bold mb-4">' . $key . '</h3>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-				echo '<pre class="shadow-sm bg-white p-6 focus:ring-indigo-500 focus:border-indigo-500 block w-full sm:text-sm border-gray-300 rounded-md mb-6">' . $value . '</pre>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+				echo $this->render_debug_setting( (string) $key, $value ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 			}
 			echo '</div>';
 		}
+	}
+
+	/**
+	 * Renders one setting for the debug view, escaped, with secrets reduced to whether they are set.
+	 *
+	 * @since 11.6.0
+	 *
+	 * @param string $key   Setting key.
+	 * @param mixed  $value Setting value.
+	 * @return string
+	 */
+	private function render_debug_setting( string $key, $value ): string {
+		if ( 1 === preg_match( '/secret|token|api_key|license_key|password/i', $key ) ) {
+			$display = empty( $value ) ? '(empty)' : '(set)';
+		} elseif ( is_scalar( $value ) ) {
+			$display = (string) $value;
+		} else {
+			$display = (string) wp_json_encode( $value );
+		}
+
+		return '<h3 class="text-base font-bold mb-4">' . esc_html( $key ) . '</h3>'
+			. '<pre class="shadow-sm bg-white p-6 focus:ring-indigo-500 focus:border-indigo-500 block w-full sm:text-sm border-gray-300 rounded-md mb-6">' . esc_html( $display ) . '</pre>';
 	}
 
 	/**
@@ -829,7 +900,7 @@ JS
 		?>
 		<input type="hidden" name="<?php echo esc_attr( SettingsManager::instance()->get_field_name( 'enable' ) ); ?>" value="yes" />
 		<button type="submit" name="submit" value="submit" class="whitespace-nowrap cursor-pointer inline-flex items-center px-4 py-2 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-500"><?php esc_html_e( 'Go live', 'checkout-wc' ); ?></button>
-		<p class="mt-2 text-sm text-gray-500"><?php esc_html_e( 'CheckoutWC templates are always on for administrators.', 'checkout-wc' ); ?></p>
+		<p class="mt-2 text-sm text-gray-500"><?php esc_html_e( 'Administrators always see the CheckoutWC checkout.', 'checkout-wc' ); ?></p>
 		<?php
 		return (string) ob_get_clean();
 	}
@@ -877,7 +948,7 @@ JS
 		?>
 		<div class="flex flex-row items-center">
 			<a href="<?php echo esc_url( AdminPagesRegistry::get( 'plan' )->get_url() ); ?>" class="inline-flex items-center px-4 py-2 border border-gray-300 shadow-sm text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
-				<?php esc_html_e( 'Manage your license', 'checkout-wc' ); ?>
+				<?php esc_html_e( 'Manage Your License', 'checkout-wc' ); ?>
 			</a>
 		</div>
 		<?php
@@ -889,7 +960,7 @@ JS
 		?>
 		<div class="flex flex-row items-center">
 			<a href="<?php echo esc_url( UpgradeUrl::get( 'start-here-step1' ) ); ?>" target="_blank" class="inline-flex items-center px-4 py-2 border border-gray-300 shadow-sm text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
-				<?php esc_html_e( 'See CheckoutWC plans', 'checkout-wc' ); ?>
+				<?php esc_html_e( 'See Premium Plans', 'checkout-wc' ); ?>
 			</a>
 			<svg xmlns="http://www.w3.org/2000/svg" class="ml-2 h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-label="<?php _e( 'Opens in new tab' ); ?>">
 				<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
@@ -906,36 +977,6 @@ JS
 			<a href="<?php echo esc_url( admin_url( 'admin.php?page=cfw-settings-checkout-editor' ) ); ?>" class="whitespace-nowrap inline-flex items-center px-4 py-2 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-500 hover:text-white focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
 				<?php esc_html_e( 'Open Checkout Editor', 'checkout-wc' ); ?>
 			</a>
-		</div>
-		<?php
-		return ob_get_clean();
-	}
-
-	public function get_pick_template_content() {
-		ob_start();
-		?>
-		<div class="flex flex-row items-center">
-			<a href="<?php echo esc_attr( add_query_arg( [ 'subpage' => 'templates' ], $this->appearance_page->get_url() ) ); ?>" target="_blank" class="inline-flex items-center px-4 py-2 border border-gray-300 shadow-sm text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
-				<?php _e( 'Choose a Template', 'checkout-wc' ); ?>
-			</a>
-			<svg xmlns="http://www.w3.org/2000/svg" class="ml-2 h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-label="<?php _e( 'Opens in new tab' ); ?>">
-				<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-			</svg>
-		</div>
-		<?php
-		return ob_get_clean();
-	}
-
-	public function get_design_content() {
-		ob_start();
-		?>
-		<div class="flex flex-row items-center">
-			<a href="<?php echo esc_attr( add_query_arg( 'subpage', 'design', $this->appearance_page->get_url() ) ); ?>" target="_blank" class="inline-flex items-center px-4 py-2 border border-gray-300 shadow-sm text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
-				<?php _e( 'Customize Logo and Colors', 'checkout-wc' ); ?>
-			</a>
-			<svg xmlns="http://www.w3.org/2000/svg" class="ml-2 h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-label="<?php _e( 'Opens in new tab' ); ?>">
-				<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-			</svg>
 		</div>
 		<?php
 		return ob_get_clean();
@@ -987,12 +1028,26 @@ JS
 	}
 
 	/**
-	 * Add parent node
+	 * Adds the Bypass CheckoutWC Template button to the admin bar on CheckoutWC pages.
+	 *
+	 * @since 11.6.0
 	 *
 	 * @param WP_Admin_Bar $admin_bar The admin bar object.
+	 *
+	 * @return void
 	 */
-	public function add_parent_node( WP_Admin_Bar $admin_bar ) {
-		if ( ! $this->can_show_admin_bar_button() ) {
+	public function add_bypass_node( WP_Admin_Bar $admin_bar ) {
+		if ( ! is_cfw_page() ) {
+			return;
+		}
+
+		/**
+		 * Filters whether to show the admin bar button
+		 *
+		 * @param bool $show Whether to show the admin bar button
+		 * @since 3.0.0
+		 */
+		if ( ! apply_filters( 'cfw_do_admin_bar', current_user_can( 'manage_options' ) ) ) {
 			return;
 		}
 
@@ -1004,21 +1059,6 @@ JS
 			$admin_bar->remove_node( 'comments' );
 		}
 
-		$url = $this->get_url();
-
-		$admin_bar->add_node(
-			[
-				'id'     => self::$parent_slug,
-				'title'  => '<span class="ab-icon dashicons dashicons-cart"></span>' . __( 'CheckoutWC', 'checkout-wc' ),
-				'href'   => $url,
-				'parent' => false,
-			]
-		);
-
-		if ( ! is_cfw_page() ) {
-			return;
-		}
-
 		$admin_bar->add_node(
 			[
 				'id'     => self::$parent_slug . '-bypass',
@@ -1028,26 +1068,6 @@ JS
 				'meta'   => [
 					'onclick' => ! isset( $_GET['bypass-cfw'] ) ? 'alert("' . esc_js( __( 'CheckoutWC template and functionality will be temporarily bypassed (just for you!). This is helpful for testing and debugging. You can click Unbypass CheckoutWC Template once you are done.', 'checkout-wc' ) ) . '")' : '', // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 				],
-			]
-		);
-	}
-
-	/**
-	 * Add admin bar menu node
-	 *
-	 * @param WP_Admin_Bar $admin_bar The admin bar object.
-	 */
-	public function add_admin_bar_menu_node( WP_Admin_Bar $admin_bar ) {
-		if ( ! $this->can_show_admin_bar_button() ) {
-			return;
-		}
-
-		$admin_bar->add_node(
-			[
-				'id'     => $this->slug . '-general',
-				'title'  => $this->title,
-				'href'   => $this->get_url(),
-				'parent' => self::$parent_slug,
 			]
 		);
 	}

@@ -239,6 +239,27 @@ class CustomField {
 	}
 
 	/**
+	 * Returns whether a submitted value is one of this field's configured options.
+	 *
+	 * Compared after the same sanitising the submitted value went through.
+	 *
+	 * @since 11.6.0
+	 *
+	 * @param string $value The sanitised submitted value.
+	 *
+	 * @return bool
+	 */
+	public function is_valid_option( string $value ): bool {
+		foreach ( $this->get_options() as $option ) {
+			if ( (string) wc_clean( $option['value'] ) === $value ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
 	 * Returns whether this field carries a price adjustment.
 	 *
 	 * Every type may carry one. A select or radio prices per option; every other type carries a

@@ -2,6 +2,8 @@
 
 namespace Objectiv\Plugins\Checkout;
 
+use Objectiv\Plugins\Checkout\API\SettingsAPI;
+
 class EditorPreviewSettingsOverride {
 	public function init() {
 		if ( is_admin() ) {
@@ -74,6 +76,28 @@ class EditorPreviewSettingsOverride {
 	}
 
 	/**
+	 * Determines whether a preview key may become a setting override.
+	 *
+	 * Script and PHP snippet settings are never previewed, and wp_option/ keys are limited to the options the Checkout Editor manages.
+	 *
+	 * @since 11.6.0
+	 *
+	 * @param string $key Preview setting key, with or without the _cfw_ prefix, or wp_option/ followed by an option name.
+	 * @return bool
+	 */
+	public static function is_previewable_key( string $key ): bool {
+		if ( stripos( $key, 'wp_option/' ) === 0 ) {
+			$option_name = str_replace( 'wp_option/', '', $key );
+
+			return SettingsAPI::is_allowed_wp_option( $option_name );
+		}
+
+		$option_name = 0 === strpos( $key, '_cfw_' ) ? $key : '_cfw_' . $key;
+
+		return ! CodeSettings::is_code_option( $option_name );
+	}
+
+	/**
 	 * Apply transient-based setting overrides and empty-cart bypass for preview.
 	 *
 	 * @param array<string, mixed> $settings
@@ -83,6 +107,10 @@ class EditorPreviewSettingsOverride {
 		add_filter( 'woocommerce_checkout_redirect_empty_cart', '__return_false' );
 
 		foreach ( $settings as $key => $value ) {
+			if ( ! self::is_previewable_key( (string) $key ) ) {
+				continue;
+			}
+
 			add_filter(
 				'cfw_get_setting_' . $key,
 				function () use ( $value ) {

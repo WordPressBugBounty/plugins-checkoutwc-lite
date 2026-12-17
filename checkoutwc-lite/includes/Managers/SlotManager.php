@@ -176,13 +176,7 @@ class SlotManager extends SingletonAbstract {
 			return __( '— No Slot Assigned —', 'checkout-wc' );
 		}
 
-		// Non-slot "Other" locations — labels mirror the bump editor dropdown.
-		$other = [
-			'below_cart_items'        => __( 'After Cart Summary Items (Checkout and Side Cart)', 'checkout-wc' ),
-			'below_side_cart_items'   => __( 'After Cart Summary Items (Side Cart Only)', 'checkout-wc' ),
-			'complete_order'          => __( 'Place Order Click (Checkout)', 'checkout-wc' ),
-			'post_purchase_one_click' => __( 'Post Purchase One-Click (Thank You)', 'checkout-wc' ),
-		];
+		$other = self::get_other_location_labels();
 		if ( isset( $other[ $location ] ) ) {
 			return $other[ $location ];
 		}
@@ -209,6 +203,47 @@ class SlotManager extends SingletonAbstract {
 
 		// Unknown value — best-effort readable label.
 		return ucwords( str_replace( '_', ' ', $location ) );
+	}
+
+	/**
+	 * Returns the location label prefixed with its group, as the bump editor's dropdown groups them: Slot or Other.
+	 *
+	 * @since 11.6.0
+	 *
+	 * @param string $location The stored cfw_ob_display_location value.
+	 *
+	 * @return string
+	 */
+	public static function get_location_label_with_group( string $location ): string {
+		$label = self::get_location_label( $location );
+
+		if ( '' === $location ) {
+			return $label;
+		}
+
+		if ( isset( self::get_other_location_labels()[ $location ] ) ) {
+			/* translators: %s: order bump location, such as Place Order Click (Checkout) */
+			return sprintf( __( 'Other: %s', 'checkout-wc' ), $label );
+		}
+
+		/* translators: %s: checkout slot name, such as After Cart Summary Items */
+		return sprintf( __( 'Slot: %s', 'checkout-wc' ), $label );
+	}
+
+	/**
+	 * Returns the labels of the order bump locations that aren't slots, keyed by location. They mirror the bump editor's Other group.
+	 *
+	 * @since 11.6.0
+	 *
+	 * @return array<string, string>
+	 */
+	private static function get_other_location_labels(): array {
+		return [
+			'below_cart_items'        => __( 'After Cart Summary Items (Checkout and Side Cart)', 'checkout-wc' ),
+			'below_side_cart_items'   => __( 'After Cart Summary Items (Side Cart Only)', 'checkout-wc' ),
+			'complete_order'          => __( 'Place Order Click (Checkout)', 'checkout-wc' ),
+			'post_purchase_one_click' => __( 'Post Purchase One-Click (Thank You)', 'checkout-wc' ),
+		];
 	}
 
 	// ------------------------------------------------------------------
@@ -635,6 +670,8 @@ class SlotManager extends SingletonAbstract {
 
 	// ------------------------------------------------------------------
 	// Trust badge slot dropdown (settings page)
+	//
+	// Only the retired Trust Badges page uses these, when cfw_restore_legacy_admin_pages brings it back.
 	// ------------------------------------------------------------------
 
 	/**

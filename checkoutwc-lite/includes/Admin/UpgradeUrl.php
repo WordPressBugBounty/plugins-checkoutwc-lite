@@ -62,9 +62,18 @@ final class UpgradeUrl {
 	 * @return string
 	 */
 	public static function get_campaign(): string {
-		$is_paid_build = self::$is_paid_build ?? defined( 'CFW_PREMIUM_PLAN_IDS' );
+		return self::is_paid_build() ? self::PAID_CAMPAIGN : self::LITE_CAMPAIGN;
+	}
 
-		return $is_paid_build ? self::PAID_CAMPAIGN : self::LITE_CAMPAIGN;
+	/**
+	 * Determines whether this is the paid build rather than CheckoutWC Lite.
+	 *
+	 * @since 11.6.0
+	 *
+	 * @return bool
+	 */
+	public static function is_paid_build(): bool {
+		return self::$is_paid_build ?? defined( 'CFW_PREMIUM_PLAN_IDS' );
 	}
 
 	/**

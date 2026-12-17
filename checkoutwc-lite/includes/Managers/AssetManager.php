@@ -358,6 +358,24 @@ class AssetManager {
 	}
 
 	/**
+	 * Whether to show the sale price on cart items, from the given setting.
+	 *
+	 * @since 11.6.0
+	 *
+	 * @param string $setting The setting to read: `show_cart_item_discount` for the checkout, `show_side_cart_item_discount` for the side cart.
+	 */
+	protected function show_cart_item_discount( string $setting ): bool {
+		/**
+		 * Filters whether to show cart item discount on cart item
+		 *
+		 * @param bool $show_cart_item_discount Show cart item discount on cart item
+		 *
+		 * @since 2.0.0
+		 */
+		return (bool) apply_filters( 'cfw_show_cart_item_discount', SettingsManager::instance()->get_setting( $setting ) === 'yes' );
+	}
+
+	/**
 	 * Returns data common to all event objects.
 	 */
 	protected function get_default_event_data(): array {
@@ -393,14 +411,8 @@ class AssetManager {
 				'link_items'                       => apply_filters( 'cfw_link_cart_items', SettingsManager::instance()->get_setting( 'cart_item_link' ) === 'enabled' ),
 				'cart_item_link_target_new_window' => SettingsManager::instance()->get_setting( 'cart_item_link_target_new_window' ) === 'yes',
 				'show_item_remove_button'          => PlanManager::can_access_feature( 'show_item_remove_button' ),
-				/**
-				 * Filters whether to show cart item discount on cart item
-				 *
-				 * @param bool $show_cart_item_discount Show cart item discount on cart item
-				 *
-				 * @since 2.0.0
-				 */
-				'show_item_discount'               => apply_filters( 'cfw_show_cart_item_discount', SettingsManager::instance()->get_setting( 'show_side_cart_item_discount' ) === 'yes' ),
+				'show_item_discount'               => $this->show_cart_item_discount( 'show_side_cart_item_discount' ),
+				'show_checkout_item_discount'      => $this->show_cart_item_discount( 'show_cart_item_discount' ),
 				'max_bumps'                        => $max_bumps < 0 ? 999 : $max_bumps,
 				'coupons_enabled'                  => wc_coupons_enabled(),
 				'show_free_shipping_progress_bar_without_calculated_packages' => apply_filters( 'cfw_show_free_shipping_progress_bar_without_calculated_packages', false ),

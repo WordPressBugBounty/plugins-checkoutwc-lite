@@ -7,6 +7,7 @@ use Objectiv\Plugins\Checkout\Admin\Pages\Traits\TabbedAdminPageTrait;
 use Objectiv\Plugins\Checkout\CodeSettings;
 use Objectiv\Plugins\Checkout\Managers\NoticesManager;
 use Objectiv\Plugins\Checkout\Managers\SettingsManager;
+use Objectiv\Plugins\Checkout\Managers\SlotManager;
 use WP_Error;
 
 /**
@@ -61,6 +62,29 @@ class Advanced extends PageAbstract {
 	private const IMPORTABLE_OPTION_PATTERN = '/^_cfw_[a-z0-9_-]+$/D';
 
 	/**
+	 * Settings that hold an image's attachment ID. The export adds each image's URL, under the same name with `_url`
+	 * in place of `_id`, so an import on another site can copy the image over.
+	 *
+	 * @since 11.6.0
+	 *
+	 * @var string[]
+	 */
+	private const IMAGE_ATTACHMENT_OPTIONS = [
+		'_cfw_side_cart_custom_icon_attachment_id',
+		'_cfw_side_cart_empty_image_attachment_id',
+	];
+
+	/**
+	 * Export key that carries the title of each order bump placed in a slot, so an import can tell whether a bump
+	 * with the same ID is the same bump, and find it by title when its ID changed.
+	 *
+	 * @since 11.6.0
+	 *
+	 * @var string
+	 */
+	private const SLOT_BUMP_TITLES_KEY = '_cfw_checkout_slots_bump_titles';
+
+	/**
 	 * Image types a settings import may download as a logo.
 	 *
 	 * @since 11.5.0
@@ -92,6 +116,17 @@ class Advanced extends PageAbstract {
 		add_action( 'admin_init', [ $this, 'maybe_upload_settings' ], 0 );
 	}
 
+	/**
+	 * The Tools tab has nothing for Save Changes to save.
+	 *
+	 * @since 11.6.0
+	 *
+	 * @return bool
+	 */
+	protected function hides_save_button(): bool {
+		return 'tools' === $this->get_tabbed_navigation()->get_current_tab();
+	}
+
 	public function output() {
 		$current_tab_function = $this->get_tabbed_navigation()->get_current_tab() . '_tab';
 		$callable             = [ $this, $current_tab_function ];
@@ -121,12 +156,12 @@ class Advanced extends PageAbstract {
 				<?php
 				cfw_admin_page_section(
 					__( 'Export Settings', 'checkout-wc' ),
-					__( 'Download a JSON file containing the current plugin settings.', 'checkout-wc' ),
+					__( 'Download your settings to back up or copy to another site.', 'checkout-wc' ),
 					$this->get_export_settings()
 				);
 				cfw_admin_page_section(
 					__( 'Import Settings', 'checkout-wc' ),
-					__( 'Replace your current settings with a previous settings export.', 'checkout-wc' ),
+					__( 'Update settings from an export file. Others stay as they are.', 'checkout-wc' ),
 					$this->get_import_settings()
 				);
 				?>
@@ -142,8 +177,12 @@ class Advanced extends PageAbstract {
 				data-nonce="<?php echo esc_attr( wp_create_nonce( '_cfw__export_settings' ) ); ?>"
 				value="<?php _e( 'Export Settings', 'checkout-wc' ); ?>"/>
 
-		<p id="small-description" class="text-gray-500">
-			<?php _e( 'Download a backup file of your settings.', 'checkout-wc' ); ?>
+		<p class="mt-3 text-[13px] leading-5 text-gray-500">
+			<strong class="text-gray-700"><?php esc_html_e( 'Included:', 'checkout-wc' ); ?></strong>
+			<?php esc_html_e( 'all settings, including the Checkout Editor layout, custom fields, trust badges, logos and side cart rewards.', 'checkout-wc' ); ?>
+			<br>
+			<strong class="text-gray-700"><?php esc_html_e( 'Not included:', 'checkout-wc' ); ?></strong>
+			<?php esc_html_e( 'order bumps, A/B tests, cart recovery emails, pickup locations, your license, and the Turnstile, Smarty and Fetchify secret keys.', 'checkout-wc' ); ?>
 		</p>
 		<?php
 		return ob_get_clean();
@@ -152,13 +191,24 @@ class Advanced extends PageAbstract {
 	public function get_import_settings() {
 		ob_start();
 		?>
-		<input name="uploaded_settings" type="file" class=""
-				value="<?php _e( 'Import Settings', 'checkout-wc' ); ?>"/>
+		<p class="mb-3 mt-0 text-[13px] leading-5 text-gray-700">
+			<?php esc_html_e( 'Back up your site before importing. To move order bumps, cart recovery emails and pickup locations too, bring them over first with WordPress\'s Tools > Export and Import. Order bumps go back into their slots; A/B tests need setting up again.', 'checkout-wc' ); ?>
+		</p>
+		<div class="mb-3 flex items-center gap-3">
+			<label class="button">
+				<?php esc_html_e( 'Choose File', 'checkout-wc' ); ?>
+				<input id="cfw_import_settings_file" name="uploaded_settings" type="file" accept=".json,application/json" class="screen-reader-text"/>
+			</label>
+			<span id="cfw_import_settings_file_name" class="text-[13px] text-gray-500"><?php esc_html_e( 'No file chosen', 'checkout-wc' ); ?></span>
+		</div>
 		<?php wp_nonce_field( 'import_cfw_settings_nonce' ); ?>
 		<div>
 			<input id="import_settings_button" type="submit" class="button" name="import_cfw_settings"
-					value="<?php _e( 'Upload File and Import Settings', 'checkout-wc' ); ?>"/>
+					value="<?php esc_attr_e( 'Import Settings', 'checkout-wc' ); ?>"/>
 		</div>
+		<p class="mt-3 text-[13px] leading-5 text-gray-500">
+			<?php esc_html_e( 'On another site, logos and badge images are copied over, and slots keep only the order bumps found on that site. Store policy pages and side cart gift products point at items on the original site, so check them after importing.', 'checkout-wc' ); ?>
+		</p>
 		<?php
 		return ob_get_clean();
 	}
@@ -211,6 +261,18 @@ class Advanced extends PageAbstract {
 			}
 		}
 
+		foreach ( self::IMAGE_ATTACHMENT_OPTIONS as $key ) {
+			if ( ! empty( $settings[ $key ] ) ) {
+				$settings[ self::image_url_key( $key ) ] = wp_get_attachment_url( (int) $settings[ $key ] );
+			}
+		}
+
+		$bump_titles = self::get_slot_bump_titles( $settings[ SlotManager::SLOTS_OPTION ] ?? '' );
+
+		if ( ! empty( $bump_titles ) ) {
+			$settings[ self::SLOT_BUMP_TITLES_KEY ] = $bump_titles;
+		}
+
 		if ( ! empty( $settings ) ) {
 			echo wp_json_encode( $settings );
 			wp_die();
@@ -239,7 +301,7 @@ class Advanced extends PageAbstract {
 
 			NoticesManager::instance()->add(
 				'cfw_import_settings_error',
-				__( 'CheckoutWC Settings Import Failed', 'checkout-wc' ),
+				__( 'CheckoutWC settings import failed', 'checkout-wc' ),
 				__( 'Unable to import settings. Did you select a JSON file to upload?', 'checkout-wc' ),
 				[
 					'type'        => 'error',
@@ -274,7 +336,7 @@ class Advanced extends PageAbstract {
 			wp_die( esc_html__( 'Error moving uploaded file - check your permissions.', 'checkout-wc' ) );
 		}
 
-		$contents = file_get_contents( $dest_path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		$contents = $this->read_and_delete_upload( $dest_path );
 		$decoded  = json_decode( $contents, JSON_OBJECT_AS_ARRAY );
 
 		if ( ! $decoded || ! is_array( $decoded ) ) {
@@ -282,8 +344,22 @@ class Advanced extends PageAbstract {
 		}
 
 		$this->import_settings( $decoded );
+	}
 
-		wp_delete_file( $dest_path );
+	/**
+	 * Reads an uploaded settings file and deletes it, so it never outlives the request.
+	 *
+	 * @since 11.6.0
+	 *
+	 * @param string $path Path of the moved upload.
+	 * @return string
+	 */
+	private function read_and_delete_upload( string $path ): string {
+		$contents = file_get_contents( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+
+		wp_delete_file( $path );
+
+		return false === $contents ? '' : $contents;
 	}
 
 	/**
@@ -301,7 +377,7 @@ class Advanced extends PageAbstract {
 
 		// Pre 9.x logo handler
 		if ( ! empty( $decoded['_cfw_logo_attachment_id'] ) && ! empty( $decoded['_cfw_logo_attachment_url'] ) && ! isset( $decoded[ '_cfw_logo_attachment_id_' . $active_template_slug ] ) ) {
-			$image_upload = $this->upload_logo( $decoded['_cfw_logo_attachment_url'] );
+			$image_upload = $this->import_image( $decoded['_cfw_logo_attachment_url'] );
 
 			if ( $image_upload ) {
 				$decoded[ '_cfw_logo_attachment_id_' . $active_template_slug ] = $image_upload ? $image_upload : '';
@@ -318,7 +394,7 @@ class Advanced extends PageAbstract {
 			$url = $decoded[ $key ] ?? '';
 
 			if ( ! empty( $url ) ) {
-				$image_upload_attachment_id = $this->upload_logo( $url );
+				$image_upload_attachment_id = $this->import_image( $url );
 
 				if ( $image_upload_attachment_id ) {
 					$decoded[ '_cfw_logo_attachment_id_' . $template->get_slug() ] = $image_upload_attachment_id ? $image_upload_attachment_id : '';
@@ -326,6 +402,35 @@ class Advanced extends PageAbstract {
 
 				unset( $decoded[ $key ] );
 			}
+		}
+
+		foreach ( self::IMAGE_ATTACHMENT_OPTIONS as $key ) {
+			$url_key = self::image_url_key( $key );
+
+			if ( ! array_key_exists( $url_key, $decoded ) ) {
+				continue;
+			}
+
+			$attachment_id = $this->import_image( $decoded[ $url_key ] );
+
+			if ( $attachment_id ) {
+				$decoded[ $key ] = $attachment_id;
+			}
+
+			unset( $decoded[ $url_key ] );
+		}
+
+		$bump_titles    = is_array( $decoded[ self::SLOT_BUMP_TITLES_KEY ] ?? null ) ? $decoded[ self::SLOT_BUMP_TITLES_KEY ] : null;
+		$bumps_left_out = 0;
+
+		unset( $decoded[ self::SLOT_BUMP_TITLES_KEY ] );
+
+		if ( isset( $decoded[ SlotManager::SLOTS_OPTION ] ) && is_string( $decoded[ SlotManager::SLOTS_OPTION ] ) ) {
+			[ $decoded[ SlotManager::SLOTS_OPTION ], $bumps_left_out ] = $this->match_slot_bumps( $decoded[ SlotManager::SLOTS_OPTION ], $bump_titles );
+		}
+
+		if ( isset( $decoded['_cfw_trust_badges'] ) ) {
+			$decoded['_cfw_trust_badges'] = $this->import_trust_badge_images( self::decode_imported_value( $decoded['_cfw_trust_badges'] ) );
 		}
 
 		$ignored      = 0;
@@ -355,9 +460,17 @@ class Advanced extends PageAbstract {
 			);
 		}
 
+		if ( $bumps_left_out > 0 ) {
+			$message .= ' ' . sprintf(
+				/* translators: %d: number of order bumps left out of the Checkout Editor's slots */
+				_n( '%d order bump in your slots isn\'t on this site, so it was left out.', '%d order bumps in your slots aren\'t on this site, so they were left out.', $bumps_left_out, 'checkout-wc' ),
+				$bumps_left_out
+			);
+		}
+
 		NoticesManager::instance()->add(
 			'cfw_import_settings_success',
-			__( 'CheckoutWC Settings Import Successful', 'checkout-wc' ),
+			__( 'CheckoutWC settings imported', 'checkout-wc' ),
 			$message,
 			[
 				'type'        => 'success',
@@ -368,7 +481,7 @@ class Advanced extends PageAbstract {
 		if ( ! empty( $skipped_code ) ) {
 			NoticesManager::instance()->add(
 				'cfw_import_settings_code_skipped',
-				__( 'Some settings were not imported', 'checkout-wc' ),
+				__( 'Some CheckoutWC settings weren\'t imported', 'checkout-wc' ),
 				sprintf(
 					/* translators: %s: comma-separated list of setting names */
 					__( 'Scripts and PHP snippets need the unfiltered_html permission, which your account does not have. Not imported: %s', 'checkout-wc' ),
@@ -459,6 +572,210 @@ class Advanced extends PageAbstract {
 	}
 
 	/**
+	 * Returns the export key that carries an image setting's URL.
+	 *
+	 * @since 11.6.0
+	 *
+	 * @param string $key image attachment ID option name
+	 * @return string
+	 */
+	private static function image_url_key( string $key ): string {
+		return substr( $key, 0, -3 ) . '_url';
+	}
+
+	/**
+	 * Lists the title of each order bump placed in a slot, keyed by bump ID.
+	 *
+	 * @since 11.6.0
+	 *
+	 * @param mixed $slots_json the stored slot assignments
+	 * @return array<string, string>
+	 */
+	private static function get_slot_bump_titles( $slots_json ): array {
+		$titles = [];
+
+		foreach ( self::get_slot_bump_ids( $slots_json ) as $bump_id ) {
+			if ( 'cfw_order_bumps' === get_post_type( $bump_id ) ) {
+				$titles[ (string) $bump_id ] = (string) get_post_field( 'post_title', $bump_id );
+			}
+		}
+
+		return $titles;
+	}
+
+	/**
+	 * Returns the IDs of the order bumps placed in slots.
+	 *
+	 * @since 11.6.0
+	 *
+	 * @param mixed $slots_json the stored slot assignments
+	 * @return int[]
+	 */
+	private static function get_slot_bump_ids( $slots_json ): array {
+		$slots = is_string( $slots_json ) ? json_decode( $slots_json, true ) : null;
+		$ids   = [];
+
+		foreach ( is_array( $slots ) ? $slots : [] as $items ) {
+			foreach ( is_array( $items ) ? $items : [] as $item ) {
+				if ( 'order_bump' === ( $item['type'] ?? '' ) && ! empty( $item['id'] ) ) {
+					$ids[] = (int) $item['id'];
+				}
+			}
+		}
+
+		return array_values( array_unique( $ids ) );
+	}
+
+	/**
+	 * Points each imported slot's order bumps at bumps on this site, leaving out any it can't find.
+	 *
+	 * A bump keeps its ID when this site has an order bump with that ID and the same title. Otherwise it is matched by
+	 * title, for bumps brought over with the WordPress exporter, which gives them new IDs. A file from before 11.6.0
+	 * carries no titles, so its bumps are kept whenever an order bump with that ID exists.
+	 *
+	 * @since 11.6.0
+	 *
+	 * @param string                    $slots_json slot assignments from the import file
+	 * @param array<string, mixed>|null $titles     bump titles from the file, keyed by ID, or null when the file has none
+	 * @return array{0: string, 1: int} the slot assignments to save, and how many bumps were left out
+	 */
+	private function match_slot_bumps( string $slots_json, ?array $titles ): array {
+		$slots = json_decode( $slots_json, true );
+
+		if ( ! is_array( $slots ) ) {
+			return [ $slots_json, 0 ];
+		}
+
+		$left_out = 0;
+
+		foreach ( $slots as $slot_id => $items ) {
+			if ( ! is_array( $items ) ) {
+				continue;
+			}
+
+			$kept = [];
+
+			foreach ( $items as $item ) {
+				if ( 'order_bump' !== ( $item['type'] ?? '' ) ) {
+					$kept[] = $item;
+					continue;
+				}
+
+				$old_id  = (int) ( $item['id'] ?? 0 );
+				$title   = null === $titles ? null : (string) ( $titles[ (string) $old_id ] ?? '' );
+				$bump_id = self::find_bump( $old_id, $title );
+
+				if ( ! $bump_id ) {
+					++$left_out;
+					continue;
+				}
+
+				$item['id'] = $bump_id;
+				$kept[]     = $item;
+			}
+
+			foreach ( $kept as $index => $item ) {
+				$kept[ $index ]['sort_order'] = $index;
+			}
+
+			$slots[ $slot_id ] = $kept;
+		}
+
+		return [ (string) wp_json_encode( $slots ), $left_out ];
+	}
+
+	/**
+	 * Finds the order bump on this site that an imported slot entry refers to.
+	 *
+	 * @since 11.6.0
+	 *
+	 * @param int         $bump_id bump ID from the import file
+	 * @param string|null $title   the bump's title from the file: null when the file has no titles, empty when unknown
+	 * @return int the bump's ID on this site, or 0 when there isn't one
+	 */
+	private static function find_bump( int $bump_id, ?string $title ): int {
+		$exists = $bump_id && 'cfw_order_bumps' === get_post_type( $bump_id ) && 'trash' !== get_post_status( $bump_id );
+
+		if ( $exists && ( null === $title || (string) get_post_field( 'post_title', $bump_id ) === $title ) ) {
+			return $bump_id;
+		}
+
+		if ( null === $title || '' === $title ) {
+			return 0;
+		}
+
+		$matches = get_posts(
+			[
+				'post_type'   => 'cfw_order_bumps',
+				'post_status' => [ 'publish', 'draft', 'pending', 'private', 'future' ],
+				'post_parent' => 0,
+				'title'       => $title,
+				'fields'      => 'ids',
+				'numberposts' => 2,
+			]
+		);
+
+		return 1 === count( $matches ) ? (int) $matches[0] : 0;
+	}
+
+	/**
+	 * Returns the attachment for an image URL, reusing one already on this site or downloading a copy.
+	 *
+	 * @since 11.6.0
+	 *
+	 * @param mixed $url image URL from the import file
+	 * @return int attachment ID, or 0 when the image could not be imported
+	 */
+	private function import_image( $url ): int {
+		if ( ! is_string( $url ) || '' === trim( $url ) ) {
+			return 0;
+		}
+
+		$existing = attachment_url_to_postid( trim( $url ) );
+
+		if ( $existing ) {
+			return $existing;
+		}
+
+		$attachment_id = $this->upload_logo( $url );
+
+		return is_int( $attachment_id ) ? $attachment_id : 0;
+	}
+
+	/**
+	 * Points each imported trust badge's image at an attachment on this site.
+	 *
+	 * A badge whose image can't be imported keeps the image from the file.
+	 *
+	 * @since 11.6.0
+	 *
+	 * @param mixed $badges trust badges from the import file
+	 * @return mixed
+	 */
+	private function import_trust_badge_images( $badges ) {
+		if ( ! is_array( $badges ) ) {
+			return $badges;
+		}
+
+		foreach ( $badges as $index => $badge ) {
+			if ( ! is_array( $badge ) || ! is_array( $badge['image'] ?? null ) || empty( $badge['image']['url'] ) ) {
+				continue;
+			}
+
+			$attachment_id = $this->import_image( $badge['image']['url'] );
+
+			if ( ! $attachment_id ) {
+				continue;
+			}
+
+			$badges[ $index ]['image']['id']  = $attachment_id;
+			$badges[ $index ]['image']['url'] = wp_get_attachment_url( $attachment_id );
+		}
+
+		return $badges;
+	}
+
+	/**
 	 * Upload Logo
 	 *
 	 * @param string $file_url The file URL.
@@ -471,14 +788,14 @@ class Advanced extends PageAbstract {
 		$scheme   = strtolower( (string) wp_parse_url( $file_url, PHP_URL_SCHEME ) );
 
 		if ( ! in_array( $scheme, [ 'http', 'https' ], true ) || ! wp_http_validate_url( $file_url ) ) {
-			cfw_debug_log( 'Skipped logo during settings import: URL not allowed.' );
+			cfw_debug_log( 'Skipped image during settings import: URL not allowed.' );
 			return false;
 		}
 
 		$filename = sanitize_file_name( basename( (string) wp_parse_url( $file_url, PHP_URL_PATH ) ) );
 
 		if ( ! wp_check_filetype( $filename, self::LOGO_MIME_TYPES )['type'] ) {
-			cfw_debug_log( 'Skipped logo during settings import: not an image file.' );
+			cfw_debug_log( 'Skipped image during settings import: not an image file.' );
 			return false;
 		}
 
@@ -497,7 +814,7 @@ class Advanced extends PageAbstract {
 
 			if ( ! $wp_file_type['type'] || ! in_array( $real_mime, self::LOGO_MIME_TYPES, true ) ) {
 				wp_delete_file( $upload_file['file'] );
-				cfw_debug_log( 'Skipped logo during settings import: downloaded file is not an image.' );
+				cfw_debug_log( 'Skipped image during settings import: downloaded file is not an image.' );
 				return false;
 			}
 
@@ -533,7 +850,6 @@ class Advanced extends PageAbstract {
 					'settings' => [
 						'template_loader'             => SettingsManager::instance()->get_setting( 'template_loader' ),
 						'enable_beta_version_updates' => SettingsManager::instance()->get_setting( 'enable_beta_version_updates' ) === 'yes',
-						'hide_admin_bar_button'       => SettingsManager::instance()->get_setting( 'hide_admin_bar_button' ) === 'yes',
 						'enable_debug_log'            => SettingsManager::instance()->get_setting( 'enable_debug_log' ) === 'yes',
 						'allow_tracking'              => [ SettingsManager::instance()->get_setting( 'allow_tracking' ) ],
 						'allow_uninstall'             => SettingsManager::instance()->get_setting( 'allow_uninstall' ) === 'yes',

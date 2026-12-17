@@ -226,6 +226,30 @@ class StyleManager {
 	}
 
 	/**
+	 * Whether a template's custom CSS is turned on.
+	 *
+	 * Before the switch existed, saved CSS always printed, so a template with no stored switch is on when it has CSS.
+	 *
+	 * @since 11.6.0
+	 *
+	 * @param string $template_slug the template's slug
+	 *
+	 * @return bool
+	 */
+	public static function is_custom_css_enabled( string $template_slug ): bool {
+		$settings_manager = SettingsManager::instance();
+		$enabled          = $settings_manager->get_setting( 'enable_custom_css', [ $template_slug ] );
+
+		if ( 'yes' === $enabled || 'no' === $enabled ) {
+			return 'yes' === $enabled;
+		}
+
+		$custom_css = $settings_manager->get_setting( 'custom_css', [ $template_slug ] );
+
+		return is_string( $custom_css ) && '' !== trim( $custom_css );
+	}
+
+	/**
 	 * Gets the custom CSS for the active template.
 	 *
 	 * @since 11.5.0 Added the `$include_page_background` parameter.
@@ -236,7 +260,7 @@ class StyleManager {
 	public static function get_custom_css( bool $include_page_background = true ): string {
 		$settings_manager  = SettingsManager::instance();
 		$active_template   = cfw_get_active_template();
-		$custom_css        = $settings_manager->get_setting( 'custom_css', [ $active_template->get_slug() ] );
+		$custom_css        = self::is_custom_css_enabled( $active_template->get_slug() ) ? $settings_manager->get_setting( 'custom_css', [ $active_template->get_slug() ] ) : '';
 		$show_mobile_logos = $settings_manager->get_setting( 'show_logos_mobile' );
 
 		$output = $include_page_background ? 'html { background: var(--cfw-body-background-color) !important; }' . PHP_EOL : '';

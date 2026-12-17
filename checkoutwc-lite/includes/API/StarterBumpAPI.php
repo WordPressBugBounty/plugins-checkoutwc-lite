@@ -11,7 +11,7 @@ use WP_REST_Request;
 use WP_REST_Response;
 
 /**
- * REST routes behind the "Add your first order bump" card on the Order Bumps list screen and the Dashboard.
+ * REST routes behind the "Add Your First Order Bump" card on the Order Bumps list screen and the Dashboard.
  *
  * @since 11.5.0
  */

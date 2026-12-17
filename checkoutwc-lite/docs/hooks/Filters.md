@@ -238,7 +238,7 @@ Filters the active theme colors settings.
 | `5.1.0` | Introduced. |
 | `11.2.0` | Introduced. |
 
-Source: `Admin/Pages/Appearance.php`
+Source: `Admin/DesignSettings.php`
 
 ## `cfw_add_to_cart_redirect`
 
@@ -1542,7 +1542,7 @@ Filter detected gateways
 | ------- | ----------- |
 | `9.0.0` | Introduced. |
 
-Source: `Admin/Pages/ExpressCheckout.php`
+Source: `Admin/Pages/CheckoutEditor.php`
 
 ## `cfw_disable_cart_editing`
 
@@ -1769,7 +1769,7 @@ Filters whether to show the admin bar button
 | ------- | ----------- |
 | `3.0.0` | Introduced. |
 
-Source: `Admin/Pages/PageAbstract.php`
+Source: `Admin/Pages/General.php`
 
 ## `cfw_email_domain_valid`
 
@@ -4054,6 +4054,26 @@ Filters whether to use the standard CheckoutWC form or allow it to be overridden
 
 Source: `futurist/content.php`
 
+## `cfw_restore_legacy_admin_pages`
+
+Filters whether to bring back the admin pages retired in 11.6.0: Appearance, Pages, Trust Badges and Local Pickup.
+
+Their settings are in the Checkout Editor. This is for add-ons that still use those pages' JavaScript extension points, and will be removed in a later release.
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| `$restore` | `bool` | whether to bring back the retired admin pages |
+
+**Changelog**
+
+| Version | Description |
+| ------- | ----------- |
+| `11.6.0` | Introduced. |
+
+Source: `Admin/Pages/Legacy/LegacyPageAbstract.php`
+
 ## `cfw_restricted_post_types_count_args`
 
 Filters the arguments used to count emails
@@ -5359,7 +5379,7 @@ Filters the theme color settings.
 | ------- | ----------- |
 | `5.1.0` | Introduced. |
 
-Source: `Admin/Pages/Appearance.php`
+Source: `Admin/DesignSettings.php`
 
 ## `cfw_totals_itemize_shipping_costs`
 

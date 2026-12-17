@@ -4163,7 +4163,7 @@ function cfw_maybe_select_free_shipping_method( $cart_updated = false, $context 
 	}
 
 	if ( 'add_to_cart' === $context ) {
-		WC()->cart->calculate_shipping();
+		// calculate_totals() runs shipping after item totals; calling calculate_shipping() first warns when another plugin unhooks WC's add-to-cart recalculation.
 		WC()->cart->calculate_totals();
 	}
 

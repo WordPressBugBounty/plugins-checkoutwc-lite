@@ -2,6 +2,7 @@
 
 namespace Objectiv\Plugins\Checkout;
 
+use Objectiv\Plugins\Checkout\Admin\Notices\MenuMovedNotice;
 use Objectiv\Plugins\Checkout\Factories\BumpFactory;
 use Objectiv\Plugins\Checkout\Features\AbandonedCartRecovery;
 use Objectiv\Plugins\Checkout\Features\ABTesting;
@@ -86,6 +87,7 @@ class DatabaseUpdatesManager extends SingletonAbstract {
 			'11.3.0'  => [ $this, 'update_1130' ],
 			'11.4.0'  => [ $this, 'update_1140' ],
 			'11.5.0'  => [ $this, 'update_1150' ],
+			'11.6.0'  => [ $this, 'update_1160' ],
 			// TODO: For future updates, bifurcate pro and lite versions?
 		];
 	}
@@ -134,6 +136,9 @@ class DatabaseUpdatesManager extends SingletonAbstract {
 
 		// Don't run upgrades for first time activators
 		if ( ! $this->db_version ) {
+			// Seeds the defaults when the activation hook was skipped, as when a host writes active_plugins directly. Must run before the version is stamped, so it's still a fresh install.
+			Install::add_settings();
+
 			$this->update_db_version();
 
 			return;
@@ -1302,6 +1307,20 @@ class DatabaseUpdatesManager extends SingletonAbstract {
 		}
 
 		AbandonedCartRecovery::remove_duplicate_cart_checks();
+	}
+
+	/**
+	 * Deletes the Advanced setting that hid the admin bar menu, removed with the menu in 11.6.0.
+	 *
+	 * @since 11.6.0
+	 *
+	 * @return void
+	 */
+	public function update_1160() {
+		SettingsManager::instance()->delete_setting( 'hide_admin_bar_button' );
+
+		// Tell paid sites where the retired admin pages went. Lite never loads MenuMovedNotice.
+		set_transient( MenuMovedNotice::TRANSIENT, true, 30 * DAY_IN_SECONDS );
 	}
 
 	private function regenerate_order_bump_thumbnail( int $attachment_id ) {

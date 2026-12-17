@@ -437,9 +437,21 @@ class UpdatesManager extends SingletonAbstract {
 				'item_name'   => $this->name,     // name of this plugin
 				'author'      => $this->author,   // author of this plugin
 				'beta'        => $this->beta,     // Enable beta updates
-				'wp_override' => defined( 'CFW_DEV_MODE' ) && isset( $_GET['force-check'] ), // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+				'wp_override' => $this->is_force_update_check_request( defined( 'CFW_DEV_MODE' ) && CFW_DEV_MODE ),
 			]
 		);
+	}
+
+	/**
+	 * Checks whether the request asks to bypass the cached update reply while developer mode is on.
+	 *
+	 * @since 11.6.0
+	 *
+	 * @param bool $dev_mode Whether developer mode is on.
+	 * @return bool
+	 */
+	private function is_force_update_check_request( bool $dev_mode ): bool {
+		return $dev_mode && isset( $_GET['force-check'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	}
 
 	public function admin_page_fields() {
@@ -1380,9 +1392,21 @@ class UpdatesManager extends SingletonAbstract {
 		return ! $this->is_license_verification_overdue();
 	}
 
+	/**
+	 * Saves the license key and refreshes the license fields.
+	 *
+	 * @since 11.6.0
+	 *
+	 * @return void
+	 */
 	public function ajax_save_license() {
 		if ( ! check_ajax_referer( 'objectiv-cfw-admin-save', 'nonce', false ) ) {
 			wp_send_json_error( 'Invalid security token sent.' );
+			wp_die();
+		}
+
+		if ( ! current_user_can( 'cfw_manage_options' ) ) {
+			wp_send_json_error( 'You do not have permission to change the license.', 403 );
 			wp_die();
 		}
 

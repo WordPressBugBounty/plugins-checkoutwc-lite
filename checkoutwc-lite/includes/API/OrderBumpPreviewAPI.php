@@ -12,6 +12,9 @@ use WP_REST_Request;
  * instance with editor values.
  */
 class OrderBumpPreviewAPI {
+	/**
+	 * Registers the preview route.
+	 */
 	public function __construct() {
 		add_action(
 			'rest_api_init',
@@ -23,7 +26,7 @@ class OrderBumpPreviewAPI {
 						'methods'             => 'POST',
 						'callback'            => [ $this, 'get_preview' ],
 						'permission_callback' => function () {
-							return current_user_can( 'edit_posts' );
+							return current_user_can( 'cfw_manage_order_bumps' );
 						},
 					]
 				);

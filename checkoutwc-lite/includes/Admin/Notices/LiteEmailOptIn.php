@@ -2,7 +2,6 @@
 
 namespace Objectiv\Plugins\Checkout\Admin\Notices;
 
-use Objectiv\Plugins\Checkout\Managers\PlanManager;
 use Objectiv\Plugins\Checkout\Managers\SettingsManager;
 
 class LiteEmailOptIn extends NoticeAbstract {
@@ -37,8 +36,8 @@ class LiteEmailOptIn extends NoticeAbstract {
 	protected function should_add(): bool {
 		global $pagenow;
 
-		// Don't add if user has a premium plan
-		if ( PlanManager::has_admin_plan_or_higher() ) {
+		// Lite only: on the paid build, an expired or missing license already has its own notice.
+		if ( defined( 'CFW_PREMIUM_PLAN_IDS' ) ) {
 			return false;
 		}
 

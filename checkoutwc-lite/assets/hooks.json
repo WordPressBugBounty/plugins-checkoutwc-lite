@@ -3459,7 +3459,7 @@
         },
         {
             "name": "cfw_active_theme_color_settings",
-            "file": "Admin/Pages/Appearance.php",
+            "file": "Admin/DesignSettings.php",
             "type": "filter",
             "doc": {
                 "description": "Filters the active theme colors settings.",
@@ -4637,7 +4637,7 @@
         },
         {
             "name": "cfw_detected_gateways",
-            "file": "Admin/Pages/ExpressCheckout.php",
+            "file": "Admin/Pages/CheckoutEditor.php",
             "type": "filter",
             "doc": {
                 "description": "Filter detected gateways",
@@ -5026,7 +5026,7 @@
         },
         {
             "name": "cfw_do_admin_bar",
-            "file": "Admin/Pages/PageAbstract.php",
+            "file": "Admin/Pages/General.php",
             "type": "filter",
             "doc": {
                 "description": "Filters whether to show the admin bar button",
@@ -7081,6 +7081,31 @@
             "args": 1
         },
         {
+            "name": "cfw_restore_legacy_admin_pages",
+            "file": "Admin/Pages/Legacy/LegacyPageAbstract.php",
+            "type": "filter",
+            "doc": {
+                "description": "Filters whether to bring back the admin pages retired in 11.6.0: Appearance, Pages, Trust Badges and Local Pickup.",
+                "long_description": "Their settings are in the Checkout Editor. This is for add-ons that still use those pages' JavaScript extension points, and will be removed in a later release.",
+                "tags": [
+                    {
+                        "name": "since",
+                        "content": "11.6.0"
+                    },
+                    {
+                        "name": "param",
+                        "content": "whether to bring back the retired admin pages",
+                        "types": [
+                            "bool"
+                        ],
+                        "variable": "$restore"
+                    }
+                ],
+                "long_description_html": "<p>Their settings are in the Checkout Editor. This is for add-ons that still use those pages' JavaScript extension points, and will be removed in a later release.</p>"
+            },
+            "args": 1
+        },
+        {
             "name": "cfw_restricted_post_types_count_args",
             "file": "Admin/Pages/Premium/AbandonedCartRecovery.php",
             "type": "filter",
@@ -8041,7 +8066,7 @@
         },
         {
             "name": "cfw_theme_color_settings",
-            "file": "Admin/Pages/Appearance.php",
+            "file": "Admin/DesignSettings.php",
             "type": "filter",
             "doc": {
                 "description": "Filters the theme color settings.",

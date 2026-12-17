@@ -14,8 +14,10 @@ class NoticesManager extends SingletonAbstract {
 	}
 
 	public function add( string $id, string $title, string $message, array $options = [] ) {
-		// The notices library reads the image option without checking it is set.
-		$options += [ 'image' => '' ];
+		// The notices library reads the image option without checking it is set. Default to the CheckoutWC logo, as NoticeAbstract does.
+		if ( ! isset( $options['image'] ) ) {
+			$options['image'] = (string) file_get_contents( CFW_PATH . '/assets/images/cfw.svg' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		}
 
 		$this->get_notices_object()->add( $id, $title, $message, $options );
 	}
